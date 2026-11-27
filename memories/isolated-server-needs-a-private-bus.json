@@ -1,0 +1,10 @@
+{
+  "slug": "isolated-server-needs-a-private-bus",
+  "text": "A test decade server with DBUS_SESSION_BUS_ADDRESS unset gets ghostty windows whose app id reads 'GTK Application', so decade places them in an extra pane of that name instead of the pane it started them for. Running the server under dbus-run-session gives it a private bus, and the ghostties land in their panes. That private bus starts gvfsd, portals and at-spi, which outlive the server and need stopping by hand. Seen 2026-11-26 in headless runs for record and scratch.input.",
+  "created_at": "2026-11-27T02:52:15.271143352Z",
+  "updated_at": "2026-11-27T02:52:15.271143352Z",
+  "stamp": {
+    "commit": "4605830",
+    "branch": "dev"
+  }
+}
