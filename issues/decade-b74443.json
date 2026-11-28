@@ -1,0 +1,28 @@
+{
+  "id": "decade-b74443",
+  "title": "The top bar and the sidebar are composed from una widgets in the viewer",
+  "body": "`decade/src/chrome/frame.rs`, about 2,790 lines with its tests, draws the top bar and the sidebar. The top bar holds pill tabs for the workspaces. The sidebar holds a card per workspace with its agents' state, which comes from `decade-channel`'s agent types, and groups of cards that reorder by dragging.\n\n## Proposal\n\nThe viewer composes both from una boxes, out of the state the server sends over the viewer socket (decade-e8cac9).\n\n- The top bar's pill tabs are `Ui::tabs`.\n- The workspace cards and groups are boxes decade builds. A card reorders by `Ui::drag`, with the workspace as the payload.\n- A click on a tab or card becomes a command to the server.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:33.514312108Z",
+  "updated_at": "2026-11-28T20:51:33.514312108Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
