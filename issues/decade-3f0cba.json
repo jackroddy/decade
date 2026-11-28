@@ -1,0 +1,28 @@
+{
+  "id": "decade-3f0cba",
+  "title": "The viewer shows the pointer shape a pane's program asks for, through una",
+  "body": "decade already forwards a client's pointer shape from the server to the viewer. `send_cursor` in `decade/src/server/compositor/viewers.rs` sends `ServerMessage::CursorShape` with a shape name from the cursor-shape protocol, or `ServerMessage::CursorHidden`. A client that sets a cursor surface of its own gets `default`. Today's viewer looks the name up in `SHAPES` in `decade/src/viewer.rs`, a table of the protocol's 34 names, and sets the shape through `wp_cursor_shape_device_v1` on the host.\n\nUnder decade-ecc356 the viewer is a una app, and una owns the pointer. una sets it from its own `Cursor` enum, which has nine shapes, and the pointer over a una `Surface` pane is always the default arrow. una cannot hide the pointer.\n\n## Proposal\n\nWhen the pointer is over a pane, the viewer shows the shape that pane's client last asked for, or hides the pointer, through una. Over the chrome, una's own widgets set the shape as usual.\n\nThis waits on una-2d1950 in una's foam, where an app can show any named pointer shape over an app-drawn pane. foam cannot record a wait across projects.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:00.668150507Z",
+  "updated_at": "2026-11-28T20:51:00.668150507Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
