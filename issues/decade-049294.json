@@ -1,0 +1,28 @@
+{
+  "id": "decade-049294",
+  "title": "The command palette and the directory browser are una's palette in the viewer",
+  "body": "`decade/src/chrome/menu.rs`, about 690 lines, is the command palette. It has a query field, submenus shown as a breadcrumb, a list that scrolls ten rows, and a directory browser. Its actions are fixed in code, and the Super chords that open parts of it are hard-coded in `super_key` in `decade/src/server/compositor/input.rs`.\n\n## Proposal\n\n- The palette is una's. decade declares its actions as una commands with their chords, and its submenus with `Ui::command_group`.\n- decade opens the palette at a submenu, with text already typed, through `Ui::open_palette_in`.\n- The directory browser stays decade's. decade builds its rows from what the user typed, read with `Ui::palette_query`, and declares each directory as a `Ui::completion` row that puts its path in the field.\n- A chosen command becomes a command to the server over the viewer socket (decade-e8cac9), or a change the viewer makes itself.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:33.52832014Z",
+  "updated_at": "2026-11-28T20:51:33.52832014Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
