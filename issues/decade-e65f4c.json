@@ -1,0 +1,28 @@
+{
+  "id": "decade-e65f4c",
+  "title": "The viewer opens a una window and shows each pane's buffer on a una pane",
+  "body": "Today's viewer, in `decade/src/viewer.rs`, is a Wayland client of the host built on smithay-client-toolkit 0.19. It opens a window, shows the server's whole-frame dmabuf on one `wl_subsurface`, and sends raw input back. It bridges the clipboard in `decade/src/viewer/clipboard.rs`, and `decade/src/viewer/hypr.rs` switches the shortcuts inhibitor by what else is on the Hyprland workspace.\n\n## Proposal\n\nThe viewer is built on una's `App` and opens a una window.\n\n- Each pane is a `Ui::surface` box with its own `Surface`. The viewer shows the pane's dmabuf from the server with `Surface::present_dmabuf`, and hands the buffer back to the server when una runs the `released` callback.\n- una's `Waker` wakes the loop when the server's socket has data.\n- The viewer forwards keys to the server with `KeyEvent::code`, so the server keeps its own keymap for its clients.\n- The viewer keeps its policy from `hypr.rs` and applies it with `App::inhibit_shortcuts`, so decade's Super binds reach decade.\n- When a pane's size in pixels changes in `SurfaceSignal`, the viewer tells the server, and the server tells the client.\n\nThis waits on una-f68c72 in una's foam, where a una pane takes a dmabuf as its buffer. foam cannot record a wait across projects.\n\n## Open\n\n- una's clipboard holds text only, through `Ui::clipboard` and `Ui::set_clipboard`. Today's viewer bridges every MIME type between the host and the server's clients through pipe file descriptors. Nobody has decided how the una viewer carries the rest.\n- Which input details una passes on. The `scroll` message carries a source, steps and natural scrolling, and `keys` carries the keys held on entry. Nobody has checked that una's `Event` has each of them.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:50:46.28094935Z",
+  "updated_at": "2026-11-28T20:50:46.28094935Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
