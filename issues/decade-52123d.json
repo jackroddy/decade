@@ -1,0 +1,28 @@
+{
+  "id": "decade-52123d",
+  "title": "The pane chrome is una's panes, built in the viewer from the layout the server sends",
+  "body": "Today the server draws decade's pane chrome with `decade-ui`'s `panes` module: the pane bars, the pane tabs, zoom, and the drags that resize and move panes. The server keeps each workspace's layout in `decade-ui`'s `Layout` and `Pane`, in `decade/src/server/workspace.rs`, and runs the drags in `decade/src/server/compositor/input.rs`.\n\nuna has the same pieces.\n\n- `PaneTree` in una's `src/panes.rs` is a tree of panes split on a grid of cells, with tabs, zoom, resizing and dropping one pane beside another. A tab's `ContentId` is the app's id for what it shows.\n- `Ui::panes(tree, build)` builds the panes of a `PaneTree` from boxes. Each pane has an outline and, with more than one tab, a strip of tabs. A press focuses a pane, a drag on a boundary resizes, and a drag on a pane's name, or on the pane with the modifier held, moves it with drop zones. `build` is called for each visible pane's content and its bar. It declares commands for the focused pane, such as `pane.zoom` and `pane.close`, and returns a `PanesSignal` with the pane asked to close and whether the tree changed shape.\n\n## Proposal\n\nThe server keeps the layout, so that it outlives the window. The viewer builds a `PaneTree` from the layout the server sends over the viewer socket (decade-e8cac9), and draws it with `Ui::panes`.\n\n- Each pane's content is a `Ui::surface` showing that pane's dmabuf (decade-e65f4c).\n- When `PanesSignal::changed` is set, the viewer sends the new layout, or the change that made it, to the server as a command.\n- `PanesSignal::close` becomes a close command to the server, which decides whether the pane closes.\n- The modifier for pane gestures follows decade-92f7eb, set with `Ui::set_pane_modifier`.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:59:16.351324627Z",
+  "updated_at": "2026-11-28T20:59:16.351324627Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
