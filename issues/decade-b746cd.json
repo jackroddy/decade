@@ -1,0 +1,30 @@
+{
+  "id": "decade-b746cd",
+  "title": "The workspace picker is composed from una boxes in the viewer",
+  "body": "The workspace picker, `decade/src/chrome/picker.rs`, about 470 lines, opens on Super+Tab. It is a grid of workspace tiles with keyboard and pointer selection, and tiles reorder by dragging.\n\n## Proposal\n\nThe viewer composes the picker from una boxes.\n\n- The grid and each tile are boxes decade builds. Arrow keys and clicks move the selection, and Enter switches to the selected workspace.\n- A tile reorders by `Ui::drag`, with the workspace as the payload.\n- Switching or reordering becomes a command to the server over the viewer socket (decade-e8cac9).\n\nWhat a tile shows of its workspace waits on decade-68a4bf, since today's thumbnails are client windows scaled down.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [
+    "decade-68a4bf"
+  ],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:52:02.871699675Z",
+  "updated_at": "2026-11-28T20:52:02.871699675Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
