@@ -1,0 +1,28 @@
+{
+  "id": "decade-0b4ae6",
+  "title": "The settings panel is composed from una's list and number fields in the viewer",
+  "body": "The settings panel is `decade/src/chrome/panel.rs`, one row per setting, with Left and Right stepping its value. `decade/src/chrome/settings.rs` holds the `Settings` struct, its `Knob` enum, and a table of label, step, minimum and maximum for each knob.\n\n## Proposal\n\nThe viewer composes the panel from `Ui::list`, one row per `Knob`, with a `Ui::number` in each row that takes its step and bounds from the table in `settings.rs`. A changed value goes to the server over the viewer socket (decade-e8cac9) when the server needs it.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:43.030064216Z",
+  "updated_at": "2026-11-28T20:51:43.030064216Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
