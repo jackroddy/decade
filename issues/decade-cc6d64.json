@@ -1,0 +1,31 @@
+{
+  "id": "decade-cc6d64",
+  "title": "decade-ui is deleted once nothing uses it",
+  "body": "`decade-ui` is a crate in decade's workspace, about 5,000 lines. It holds the cell grid, `Scene` and its shapes, text rasterized to bitmaps, the overlay widgets and the pane tree. The server draws the chrome with it today.\n\nUnder decade-ecc356 the viewer builds the chrome from una's widgets, and the server draws no chrome. Once nothing in decade imports `decade-ui`, the crate is deleted from the workspace.",
+  "type": "task",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [
+    "decade-abadd8",
+    "decade-6486d7"
+  ],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:52:17.031291518Z",
+  "updated_at": "2026-11-28T20:52:17.031291518Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
