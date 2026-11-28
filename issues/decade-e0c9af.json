@@ -1,0 +1,28 @@
+{
+  "id": "decade-e0c9af",
+  "title": "What does decade do when a program in a scratch pane does not close when asked?",
+  "body": "Before `scratch.open` starts a program in a scratch pane, it asks the program already there to close. decade sends `xdg_toplevel.close` to the old window (`toplevel.send_close()` in `server/compositor.rs`). It tells the agent that it asked, and starts the new program once the old window is gone. A program that never closes leaves the pane waiting forever, and the agent hears nothing more.\n\nacre-gui did this on 2026-11-27. una acts on a close request only in a frame it builds, and una builds no frame while its last frame callback is unanswered (una-a928af). The new program started only after `kill -9` ended the old one.\n\n## Options\n\n| option | cost |\n|---|---|\n| decade keeps answering frame callbacks for a window it has asked to close, until the window goes | decade tracks one more state per window. Nobody has confirmed that decade holds the callbacks back now. |\n| decade waits a set time, then sends the process SIGTERM, then SIGKILL | a program loses any chance to ask before closing. acre-gui ignores SIGTERM too (acre-e0fda6). |\n| decade answers the agent once the old window has closed, or says it has not after a set time, and the agent decides | the MCP call needs a second answer delivered later, or the agent polls `scratch.status` |\n\nJack raised the third: decade gets a \"window closed\" answer it can pass back. I lean to it, since decade then never ends a program on its own, and the agent learns what happened. una-a928af fixes the una side either way. This issue covers any program that does not close.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T01:24:05.276462516Z",
+  "updated_at": "2026-11-28T01:24:05.276462516Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
