@@ -1,0 +1,28 @@
+{
+  "id": "decade-92f7eb",
+  "title": "Which modifier do decade's pane gestures use when a una app in a pane also uses Ctrl?",
+  "body": "decade's panes will hold una apps, such as falx-gui and acre-gui. Under decade-ecc356 such an app is an ordinary Wayland client of the server and reaches the viewer as pixels. The viewer is a una app too, so both run una's pane chrome and some of their gestures are the same.\n\n| gesture | in decade today | in a una app's own panes |\n|---|---|---|\n| hold Ctrl | shows the bar on decade's panes | shows the bar on the app's panes |\n| Ctrl and drag | moves a decade pane. decade takes the press before its client sees it, in `press_on_chrome` in `decade/src/server/compositor/input.rs`. | moves one of the app's panes |\n| the command palette's chord | Super+Shift+Space | Ctrl+Shift+P by default |\n\nA una app with one pane has no pane gestures to clash. The clash appears when an app with a split of its own runs in a decade pane. Holding Ctrl would show two sets of bars, and a Ctrl drag would always move decade's pane and never the app's.\n\ndecade's other chords use Super, and the viewer asks the host to leave them alone through una's `App::inhibit_shortcuts`, so they do not clash with an app's.\n\nThis question moved here from una's foam, where it was una-4bab95.\n\n## Options\n\n| option | cost |\n|---|---|\n| decade moves its pane gestures to Super. Super held shows decade's bars and a Super drag moves a decade pane. Ctrl is left to the app in the pane. | Jack's hands learn a new modifier for decade's panes. Every decade gesture is then on Super. |\n| A setting names the modifier for pane gestures, and decade sets its own to Super. | The same result with one more knob. |\n| An app told it is inside decade turns its own pane gestures off. | An app with a split loses moving its panes by drag while in decade. It also needs some way to be told, and nobody has designed one. |\n\nI lean to the first. One modifier per level is a rule that is easy to hold, and decade already owns Super.\n\n## Open\n\n- Does any app besides decade want a split of its own? una's survey, una-7fa5e3, marks split panes as a maybe for acre-gui and falx-gui and a need for kata and foam-gui.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:52:13.095312339Z",
+  "updated_at": "2026-11-28T20:52:13.095312339Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
