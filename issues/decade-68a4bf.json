@@ -1,0 +1,28 @@
+{
+  "id": "decade-68a4bf",
+  "title": "Does the workspace picker show client windows scaled down, given that una never scales text?",
+  "body": "The workspace picker, `decade/src/chrome/picker.rs`, shows each workspace as a tile with a thumbnail of its panes. The thumbnails are client windows scaled down. The drag ghost of a moving pane shows a client window scaled down too.\n\nuna's `CLAUDE.md` sets a rule on text. una rasterizes text at its physical pixel size and draws each texture at that size, on whole pixels. Text is never scaled. Anything drawn scaled, such as a drag ghost, leaves its text out.\n\nA client's window is pixels, and most of them are text: a terminal, an editor, a browser. Under decade-ecc356 the viewer is a una app, and a thumbnail scales that text with the rest. decade cannot leave the text out of a client's pixels.\n\n## Options\n\n| option | what the picker shows | cost |\n|---|---|---|\n| Scaled client pixels | Each thumbnail is the pane's dmabuf scaled down. The viewer could show the same buffer on a second surface with a smaller `wp_viewport`, or the server could render a small copy. una's own text, such as the workspace's name, stays at full size over the tile. | Client text is drawn scaled in a una app. That reads the rule as covering only text una rasterizes. |\n| The layout, without pixels | Each tile draws the workspace's split as boxes, with each pane's title in una's text at full size. | No preview of what each program shows. A workspace of several terminals looks like its titles only. |\n| Full-size crops | Each tile shows a crop of a pane at one texel per pixel, with nothing scaled. | A crop shows only a corner of a program, and a tile holds one pane well at most. |\n\nThe drag ghost of a moving pane takes whichever option the picker takes.\n\nI lean to the layout without pixels. It keeps the rule as written, and the pane titles already say which program is where. Jack decides.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:58.428472222Z",
+  "updated_at": "2026-11-28T20:51:58.428472222Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
