@@ -13,11 +13,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:46.28094935Z",
-  "updated_at": "2026-11-28T20:59:39.785084764Z",
+  "updated_at": "2026-11-28T20:59:39.798217358Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "bb7faca0",
+      "at": "2026-11-28T20:59:39.798216778Z",
+      "author": "Jack Roddy/c106bc41",
+      "text": "The clipboard point moved out of Open. una's clipboard holds text only today, and una-df8f43 in una's foam holds the work to carry any MIME type.",
+      "commit": "4605830",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
