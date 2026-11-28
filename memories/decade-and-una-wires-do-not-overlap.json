@@ -1,0 +1,10 @@
+{
+  "slug": "decade-and-una-wires-do-not-overlap",
+  "text": "decade's channel (`decade-channel`) runs between the programs in one workspace and carries agents' messages and actions. decade's viewer socket (`docs/viewer.md` in decade) runs between decade's server and its viewer and carries frames, input, pointer shapes and the clipboard. una's vertical protocol, an unscheduled idea in una-7b99f4, would run between a una app and whatever shows it and carry boxes. No box travels on either decade wire. Jack settled this on 2026-11-28.",
+  "created_at": "2026-11-28T20:53:07.823606216Z",
+  "updated_at": "2026-11-28T20:53:07.823606216Z",
+  "stamp": {
+    "commit": "4605830",
+    "branch": "dev"
+  }
+}
