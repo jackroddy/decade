@@ -1,0 +1,28 @@
+{
+  "id": "decade-a6b3ac",
+  "title": "Context menus, dialogs and the rename field are una widgets in the viewer",
+  "body": "Three pieces of decade's chrome are a generic widget with decade's data in it.\n\n| piece | decade's data | widget today |\n|---|---|---|\n| the pane and tab context menus | `decade/src/chrome/context_menu.rs` maps where a right click landed to a list of `overlay::Entry` values | `ContextMenu` in `decade-ui`'s `overlay` |\n| the screenshot consent dialog | `decade/src/chrome/prompt.rs` holds its wording and answers | `Dialog` in `decade-ui`'s `overlay` |\n| the rename field | `decade/src/chrome/rename.rs` says what can be renamed and gives each title | `NameField` in `decade-ui`'s `overlay` |\n\n## Proposal\n\n- The context menus are `Ui::menu`, with the entries `context_menu.rs` gives.\n- The consent dialog is `Ui::dialog`, with the wording and answers `prompt.rs` gives. The server asks for consent over the viewer socket and gets the answer back.\n- The rename field is `Ui::field` on a popup layer, with the title `rename.rs` gives. Enter submits the name.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-abadd8",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-28T20:51:43.015921996Z",
+  "updated_at": "2026-11-28T20:51:43.015921996Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
