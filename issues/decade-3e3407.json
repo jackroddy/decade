@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-29T05:37:22.286431756Z",
   "defer_until": null,
   "created_at": "2026-11-29T03:56:38.914734966Z",
-  "updated_at": "2026-11-29T05:22:22.286431756Z",
+  "updated_at": "2026-11-29T05:42:09.016540353Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -28,6 +28,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "`decade script` speaks version 2 since f85ebe9. It sends `cells` for a grid of 10 by 20 pixel cells, sends `ready` for each pane of the shown tab, and saves the focused pane's newest frame on `shot`. `move`, `click` and `drag` take positions in the focused pane's pixels. It sends no commands, so it cannot split a pane or show a tab. It sees only client pixels, never the chrome.",
       "commit": "f85ebe9",
+      "branch": "una"
+    },
+    {
+      "id": "d565bdcb",
+      "at": "2026-11-29T05:42:09.016539553Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The code part landed. f5c47c1 adds `decade --script FILE` and removes `decade script`. 0352a3b makes `scripts/devscreen` rename the new output's workspace to `headless-dev`.\n\n## What the script mode does\n\nThe viewer reads the script before it connects. It plays the script on a thread once the server's state has arrived, then closes. Each step's events go into the viewer's own routing, as if the host had sent them. They reach the panes' programs and decade's chords. una's widgets never see them, because una has no way to take an injected event. No una issue covers that yet. A pane drag, a click on a pane's tab or a click in the palette therefore cannot be scripted. For keys, Hyprland's `send_key_state` reaches una itself, and the test run of 9:10 pm used it.\n\n| step | does |\n|---|---|\n| `key CHORD` | presses a chord such as `super+shift+t` or `Return` |\n| `type TEXT` | types US-keyboard characters |\n| `move X Y`, `click X Y`, `right-click X Y` | in the window's pixels |\n| `drag X1 Y1 X2 Y2` | a left drag in nine moves |\n| `scroll X Y NOTCHES` | wheel notches, down when positive |\n| `wait MS` | waits |\n| `shot FILE` | saves an image of the viewer's window |\n\n## Captures need the window, not the output\n\nJack's session was locked during this run, and his screens were off. A capture of `headless-dev` with `grim -o` showed only black while the output's DPMS was off. With DPMS on, it showed the lock screen, which covers every output. `grim -T ID` captures one toplevel, and Hyprland renders it even under the lock. ID is the window's `stableId` from `hyprctl -j clients`. `shot` finds the viewer's own window there by its pid. `scripts/devscreen shot` still captures the output, so it fails while the session is locked.\n\n## Check recipe\n\nRun from the workspace root with a debug build. Inside a decade pane, the host's Wayland socket is `/run/user/$(id -u)/wayland-1`, so check with `ls` first.\n\n```sh\nD=$PWD/tmp-claude/<task>\nmkdir -p \"$D/run\" \"$D/state\" && chmod 700 \"$D/run\"\nsetsid -f sh -c \"env -u DECADE_SOCKET -u DECADE_PANE -u DECADE_WORKSPACE -u DECADE_MCP \\\n  XDG_RUNTIME_DIR=$D/run XDG_STATE_HOME=$D/state \\\n  dbus-run-session -- target/debug/decade server > $D/server.log 2>&1\"\nscripts/devscreen on\nenv -u DECADE_SOCKET -u DECADE_PANE -u DECADE_WORKSPACE -u DECADE_MCP \\\n  XDG_RUNTIME_DIR=$D/run WAYLAND_DISPLAY=/run/user/$(id -u)/wayland-1 \\\n  target/debug/decade --class decade-dev --script $D/check.script\n```\n\nThen read each PNG that `shot` wrote. To clean up, kill with SIGKILL every process whose `/proc/PID/environ` holds `XDG_RUNTIME_DIR=$D/run`. Then run `scripts/devscreen off` and check that `special:magic` is back on DP-3.\n\n## The CLAUDE.md proposal\n\nThe \"Running decade\" edit above should now name `decade --script FILE` and its `shot` step in place of `decade script`. It still waits for Jack, so the issue stays open.",
+      "commit": "0352a3b",
       "branch": "una"
     }
   ],
