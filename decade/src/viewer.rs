@@ -5,6 +5,7 @@ mod frames;
 mod hypr;
 mod input;
 mod link;
+mod palette;
 mod pane_chrome;
 mod panes;
 mod script;
@@ -24,6 +25,7 @@ use crate::wire::{self, ServerMessage, ViewerMessage};
 use clipboard::Bridge;
 use input::{Action, Context, Input};
 use link::{Inbox, Link};
+use palette::Palette;
 use panes::{Buffer, Mirror, PaneView, Place};
 use sidebar::Sidebar;
 use state::Chrome;
@@ -56,6 +58,7 @@ pub fn run(class: &str, script: Option<&str>) {
         panes: HashMap::new(),
         input: Input::default(),
         sidebar: Sidebar::default(),
+        palette: Palette::new(),
         clipboard: Bridge::default(),
         started: false,
         exit: None,
@@ -98,6 +101,7 @@ struct Viewer {
     panes: HashMap<u32, PaneView>,
     input: Input,
     sidebar: Sidebar,
+    palette: Palette,
     clipboard: Bridge,
 
     /// Whether the first frame has run.
@@ -120,6 +124,9 @@ impl Viewer {
             actions = self.route(ui, injected);
         }
         actions.extend(input::declare(ui));
+        if self.welcomed {
+            self.palette.declare(ui, &self.chrome, &self.link);
+        }
         for action in actions {
             self.act(ui, action);
         }
@@ -389,7 +396,7 @@ impl Viewer {
                 return;
             }
             Action::NewWorkspace => {
-                ui.open_palette_in(&["New workspace"], "");
+                self.palette.open_new_workspace(ui);
                 return;
             }
             Action::Focus(_)
