@@ -1,0 +1,30 @@
+{
+  "id": "decade-3e3407",
+  "title": "Claude checks the una viewer with scripted runs on the headless output",
+  "body": "Today Claude looks at decade's UI with `decade script FILE`, in `decade/src/script.rs`. It connects to a server as a viewer of its own, sends scripted keys and pointer input over the viewer socket, and saves the whole-window frames it gets back as PNG files. It needs no window and no seat focus. decade's `CLAUDE.md` names it under \"Running decade\" as the way Claude looks at the UI.\n\nUnder decade-ecc356 the server no longer draws the chrome, so the frames `decade script` reads hold no chrome. The una viewer draws it in its own window. `decade script` stops being a way to look at the UI.\n\ndecade's `CLAUDE.md` already lets Claude run decade on the headless Hyprland output `headless-dev` for its own checks. `scripts/devscreen run ARGS...` builds decade and opens its window there with the class `decade-dev`, and `scripts/devscreen shot FILE` saves a screenshot of that output with `grim`.\n\n## Proposal\n\nClaude checks the una viewer by running it on `headless-dev` against a server with its own `XDG_RUNTIME_DIR` and `XDG_STATE_HOME`, driving it there, and capturing it with `scripts/devscreen shot`. `decade script` and its viewer-side code in `script.rs` are deleted once the una viewer replaces today's viewer.\n\nHow Claude sends input to a window on `headless-dev` without taking Jack's keyboard focus is for Jack to choose with the rest of this issue.\n\n| option | how | cost |\n|---|---|---|\n| Hyprland dispatches | `hyprctl dispatch sendshortcut` sends a key chord to a window chosen by class. | Covers chords only. Typing text and pointer drags need something else. |\n| A script mode in the viewer | The viewer takes a script file and feeds its keys and pointer events into its own loop, as if the host had sent them. | decade keeps a script parser and a way to inject events into a una app, which una may not offer. |\n| Virtual input on the headless output | A virtual keyboard and pointer bound to `headless-dev` drive the viewer. | Hyprland may route that input to whatever has focus, including Jack's windows. Nobody has tried it. |\n\nLean, as a lean only: a script mode in the viewer, since it needs no focus and matches what `decade script` does today. Whether una can take injected events needs checking first.\n\n## Proposed edits to CLAUDE.md\n\nThese are proposals for Jack. Nobody edits `CLAUDE.md` without him.\n\n- \"UI toolkit\". The paragraph describes `decade-ui` as decade's UI kit. Proposed: decade's UI kit is una. The viewer builds all chrome from una widgets and keeps no drawing code. The server draws nothing but each pane's client. `decade-ui` is gone.\n- The rule that `decade/src/chrome/` names neither smithay nor `crate::server`, so a viewer on another machine can draw its widgets. Proposed: drop it, since `decade/src/chrome/` is deleted under decade-cc6d64 and the viewer is the una app.\n- \"Running decade\". Proposed: replace the sentences on `decade script` with the method this issue settles. Keep the rest, including that Claude never starts decade expecting Jack to test it and never asks him for a screenshot.\n\n## Done when\n\nClaude can start the una viewer on `headless-dev`, drive it with scripted input without taking Jack's focus, and save what it shows as PNG files. Jack has accepted or changed the proposed `CLAUDE.md` edits, and he or a session he asked has made them.",
+  "type": "task",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-29T03:56:38.914734966Z",
+  "updated_at": "2026-11-29T03:56:38.914734966Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
