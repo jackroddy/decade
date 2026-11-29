@@ -3,7 +3,7 @@
   "title": "The settings panel is composed from una widgets in the viewer",
   "body": "The settings panel is `decade/src/chrome/panel.rs`. It has one row per setting. Left and Right step a row's value. `decade/src/chrome/settings.rs` holds the `Settings` struct, its `Knob` enum, and a table of label, step, minimum and maximum for each knob.\n\nUnder decade-ecc356 five of the seven knobs belong to una or to nothing. A sixth sets an animation una's ghost does not have. Jack decided on 2026-11-28 in decade-b41ed4 that only `follow_pointer` and `side_buttons` survive. Font sizes come from una.toml.\n\n## Proposal\n\nThe viewer composes the panel from una widgets, one row per surviving setting. Both surviving settings are on or off. Each is a `Ui::toggle`. A changed value goes to the server as a command over the viewer socket (decade-afd972) when the server needs it. With only two toggles left, they may become two palette commands in place of a panel. This issue settles which.\n\n## Cost\n\nThe settings file drops the other fields. Its version moves to 2, as decade-b41ed4 says.\n\n## Done when\n\nThe una viewer shows and changes `follow_pointer` and `side_buttons`. Each change is saved.",
   "type": "feature",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "labels": [
     "decade"
@@ -14,11 +14,11 @@
     "decade-b41ed4"
   ],
   "related": [],
-  "assignee": null,
-  "lease_expires": null,
+  "assignee": "Jack Roddy/efe3120d",
+  "lease_expires": "2026-11-29T06:29:07.771211723Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:43.030064216Z",
-  "updated_at": "2026-11-29T04:17:17.415754887Z",
+  "updated_at": "2026-11-29T06:14:07.771211723Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
