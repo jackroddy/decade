@@ -1,0 +1,33 @@
+{
+  "id": "decade-afd972",
+  "title": "The server sends the chrome's state to the viewer and takes its commands",
+  "body": "Today decade's server builds the chrome from its own state and draws it. `State::frame` in `decade/src/server/compositor/render.rs` gathers a `Frame` from `decade/src/chrome/frame.rs` for each render: the sidebar's workspace entries and groups, the current workspace's tabs, the title and the zoom flag. Each entry carries its agents' state from `decade-channel`. The layout comes from each tab's `decade-ui` `Layout`. The consent dialogs, the recording and driving marks and the pulse of an agent's point come from the server's own fields. A click on the chrome changes that state inside the server, with no message.\n\nUnder decade-ecc356 the viewer draws the chrome and the server keeps the state. The viewer socket has to carry the state down and the person's commands up. decade-e8cac9 holds the protocol version this goes in.\n\n## Proposal\n\nThe server sends the state the chrome is drawn from, whole when a viewer connects and as changes after that.\n\n- the workspaces in order, with their names, groups, whether each group is folded and whether each workspace sleeps\n- which workspace each viewer shows\n- each workspace's tabs, with their names and labels\n- each tab's layout, in the form decade-9e9783 settles, with each pane's name and whether it is pinned or a scratch pane\n- each agent's state and the lines its popover shows\n- the marks on panes: an agent's point, a recording, an agent's input playing, and a pane needing attention\n- a consent request waiting for an answer, as decade-a6b3ac describes\n- the settings that survive decade-b41ed4\n\nThe viewer sends commands back. Each one names its workspace, tab or pane.\n\n- split, close, move and resize a pane, zoom, and show a tab\n- new pane, new tab, and restart a program\n- switch, create, rename, reorder, sleep and close a workspace\n- create, rename, fold and reorder a group\n- answer a consent request\n- change a setting\n\nThe server applies each command, saves as today, and sends the change to every viewer.\n\n## Done when\n\nThe message types are in `docs/viewer.md` under decade-e8cac9's version, `decade/src/wire.rs` encodes them, and a una viewer draws the whole chrome from them with no other source of state.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-ecc356",
+  "blocked_by": [
+    "decade-9e9783",
+    "decade-b41ed4"
+  ],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-29T03:55:52.745781906Z",
+  "updated_at": "2026-11-29T03:55:52.745781906Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    "closed": null
+  }
+}
