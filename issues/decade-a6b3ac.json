@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-29T06:21:36.920617173Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:43.015921996Z",
-  "updated_at": "2026-11-29T06:06:36.920617173Z",
+  "updated_at": "2026-11-29T06:13:59.159607039Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -28,6 +28,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "The server no longer arms the consent dialog. Before f85ebe9 it ignored keys and clicks for the dialog's first 500 ms (`ARMED_AFTER` in `screenshot.rs`), so a key typed as the dialog appeared did not answer it. The server now takes the first `answer` it gets. The una dialog should keep the 500 ms arming itself.",
       "commit": "f85ebe9",
+      "branch": "una"
+    },
+    {
+      "id": "66bc5f5e",
+      "at": "2026-11-29T06:13:59.159606259Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "4874199 builds the menus, the consent dialog and the rename field in `decade/src/viewer/popups.rs`.\n\n- The entries and their wording come from `context_menu.rs`. A workspace's card or rail tile, its name in the top bar, a group's header, a tab's pill and the open sidebar's background open their menus on a right click.\n- una gap. `PanesSignal` reports no right click on a pane's bar, and the app cannot reach the bar's own box. No una issue covers this. The viewer adds a menu button to the end of decade's part of the bar. A right click on decade's tags opens the menu too. The bar shows only while Super is held, as una draws it.\n- The rename field is `Ui::field` in a box on `Layer::Popup`, centred a quarter of the way down the window. It holds the current name. Enter sends `rename_workspace`, `rename_tab` or `rename_pane`. Escape or a press outside closes it. An empty name clears a tab's name and is ignored for a workspace or a pane.\n- una gap. una offers no way to select a field's text or move its caret from the app. The rename field opens with the caret before the name, so typing does not replace it. No una issue covers this.\n- Renaming a group and making a new group open the sidebar's own field, as a double click on a header already did.\n- The palette gained Rename workspace and Rename tab. A double click on a tab's pill or on the workspace's name renames it.\n- The consent dialog is `Ui::dialog`. una arms it after 500 ms itself (`ARMED_MS` in una's `src/ui/overlay.rs`), so decade keeps no timer of its own. The dialog has no line for a path. The viewer puts `path` at the end of `detail`. Escape answers deny. The dialog no longer points at the pane.\n\nChecks. Unit tests in `popups.rs` drive `Ui::frame` through `frames.rs`. They cover the confirm on Close, Rename from a menu through to `rename_tab`, the arming delay with `answer` Accept, and Escape denying a resize. A test in `top_bar.rs` covers the right click and double click on a tab. A headless run opened the palette, ran Rename workspace, and typed into the field with `send_key_state`. The captures showed the field and then the new name in the top bar and on the card. Script events do not reach una widgets, so no headless run opened a right click menu or a consent dialog.",
+      "commit": "4874199",
       "branch": "una"
     }
   ],
