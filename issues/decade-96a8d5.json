@@ -1,7 +1,7 @@
 {
   "id": "decade-96a8d5",
   "title": "The viewer bridges the clipboard through una's clipboard calls",
-  "body": "Today decade's viewer bridges the host's clipboard and primary selection to the programs in decade's panes. `decade/src/viewer/clipboard.rs` binds its own `wl_data_device` and primary selection device on the host. The viewer socket carries `offer`, `cleared` and `request`, with the data passed through pipe file descriptors (`docs/viewer.md`). Every MIME type crosses, not only text.\n\nUnder decade-ecc356 the viewer is a una app, and una owns the window's seat and its selections. The viewer cannot bind a second data device beside una's.\n\n## Proposal\n\nThe viewer bridges both selections through una's calls, keeping the viewer socket's `offer`, `cleared` and `request` messages as they are.\n\n| direction | clipboard | primary selection |\n|---|---|---|\n| host to a client | `Ui::clipboard_types` lists the host's offer, which the viewer sends as `offer`. On a `request`, `Ui::receive_clipboard_into` writes the data to the pipe the server sent. | `Ui::primary_types` and `Ui::receive_primary_into` |\n| a client to the host | On the server's `offer`, `Ui::offer_clipboard` puts the types on the host's clipboard. Its source sends `request` with the write end of the pipe una passes. | `Ui::offer_primary` |\n\n`clipboard.rs` goes.\n\n## Done when\n\nCopy and paste in every MIME type works in both directions between a client in a pane and a host app, for both selections, through the una viewer. `decade/src/viewer/clipboard.rs` is deleted.",
+  "body": "Today decade's viewer bridges the host's clipboard and primary selection to the programs in decade's panes. `decade/src/viewer/clipboard.rs` binds its own `wl_data_device` and primary selection device on the host. The viewer socket carries `offer`, `cleared` and `request`, with the data passed through pipe file descriptors (`docs/viewer.md`). Data of every MIME type crosses.\n\nUnder decade-ecc356 the viewer is a una app. una owns the window's seat and its selections. The viewer cannot bind a second data device beside una's.\n\n## Proposal\n\nThe viewer bridges both selections through una's calls. The viewer socket's `offer`, `cleared` and `request` messages stay as they are.\n\n| direction | clipboard | primary selection |\n|---|---|---|\n| host to a client | `Ui::clipboard_types` lists the host's offer. The viewer sends it as `offer`. On a `request`, `Ui::receive_clipboard_into` writes the data to the pipe the server sent. | `Ui::primary_types` and `Ui::receive_primary_into` |\n| a client to the host | On the server's `offer`, `Ui::offer_clipboard` puts the types on the host's clipboard. Its source sends `request` with the write end of the pipe una passes. | `Ui::offer_primary` |\n\n`clipboard.rs` goes.\n\n## Done when\n\nThrough the una viewer, copy and paste in every MIME type works in both directions between a client in a pane and a host app. This holds for both selections. `decade/src/viewer/clipboard.rs` is deleted.",
   "type": "feature",
   "status": "open",
   "priority": 2,
@@ -17,7 +17,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:56:03.721293049Z",
-  "updated_at": "2026-11-29T03:57:49.250718713Z",
+  "updated_at": "2026-11-29T04:18:54.469311234Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
