@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-29T05:37:22.262009297Z",
   "defer_until": null,
   "created_at": "2026-11-29T03:54:59.025882608Z",
-  "updated_at": "2026-11-29T05:22:22.262009297Z",
+  "updated_at": "2026-11-29T05:41:49.0580987Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -28,6 +28,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "The server side landed in f85ebe9.\n\n- Pointer motion, buttons and scroll name a pane and go to its client, with positions in the pane's buffer.\n- Keys go to the focused client. A plain Enter on a pane whose shell has exited restarts it and reaches no client.\n- `chord` types the clipboard keys into the focused client. The Super keys the sending viewer holds are let go around them.\n- `pointer_left` takes pointer focus from the client. It no longer lets go of held buttons, as the spec says.\n\nThe server no longer maps Super chords, focuses a pane under the pointer or filters side buttons. The viewer does all three. The issue stays open for the viewer's routing.",
       "commit": "f85ebe9",
+      "branch": "una"
+    },
+    {
+      "id": "bf53467f",
+      "at": "2026-11-29T05:41:49.05809784Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The viewer side landed in f5c47c1, in `decade/src/viewer/input.rs`. A headless run checked keys sent by Hyprland's `send_key_state` and by the viewer's script. Both reached the shell in the focused pane.\n\nWhat works today:\n\n- The viewer reads every key from `Ui::events`, presses and releases alike, and forwards each one's `KeyEvent::code` to the server as `key`. Modifier keys go too. Repeats that una makes are dropped, as the server repeats keys itself.\n- decade's Super chords are una commands declared with `Ui::command`, in the table `COMMANDS`. The viewer holds back both the press and the release of each chord's last key. The pane chords change the `PaneTree`, and the change goes to the server in `layout`. The others send their command. Super+C, Super+V and Super+X go as `chord`.\n- Keys go to a client only while the focused pane's una box has focus. The viewer gives focus back to that box whenever no overlay is open and no una field is typing. A plain Tab therefore still reaches the client, even though una moves focus on it first.\n- The pointer goes to the pane under it, in the pixels of its buffer. While a button is held, it goes to the pane where the press began. Moving onto another pane focuses it while `follow_pointer` is on. A side button reaches a client only while `side_buttons` is on. A press while Super is held, or while a una overlay is open, goes to una and not to a client.\n\nWhat does not reach clients yet:\n\n- una-eac30d: the keys held when the window gains focus. `keys` always goes with an empty list. The Caps Lock and Num Lock state does not reach the server either, so `locked` is always 0. The host's repeat rate and delay never reach the server, so it repeats at its defaults. A command chord that una.toml rebinds runs in una, but the viewer still holds back only the default chord.\n- una-917149: every scroll goes as a wheel with whole steps. It carries no finger source, no stop and no inverted flag.\n- una-e904e7: text from an input method.\n\nSuper+Tab, the workspace picker, is not bound. The picker is decade-b746cd. Super+Shift+Space opens una's palette. Hyprland's `send_key_state` wraps each key in a focus enter and leave, so its releases reach the server as `keys_released`.\n\nThe issue stays open until una-eac30d and una-917149 land.",
+      "commit": "0352a3b",
       "branch": "una"
     }
   ],
