@@ -17,11 +17,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:54:59.025882608Z",
-  "updated_at": "2026-11-29T04:18:42.590862199Z",
+  "updated_at": "2026-11-29T05:15:01.05968681Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "b12b8715",
+      "at": "2026-11-29T05:15:01.05968621Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The server side landed in f85ebe9.\n\n- Pointer motion, buttons and scroll name a pane and go to its client, with positions in the pane's buffer.\n- Keys go to the focused client. A plain Enter on a pane whose shell has exited restarts it and reaches no client.\n- `chord` types the clipboard keys into the focused client. The Super keys the sending viewer holds are let go around them.\n- `pointer_left` takes pointer focus from the client. It no longer lets go of held buttons, as the spec says.\n\nThe server no longer maps Super chords, focuses a pane under the pointer or filters side buttons. The viewer does all three. The issue stays open for the viewer's routing.",
+      "commit": "f85ebe9",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
