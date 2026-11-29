@@ -1,6 +1,6 @@
 {
   "id": "decade-0b4ae6",
-  "title": "The settings panel is composed from una's list and number fields in the viewer",
+  "title": "The settings panel is composed from una widgets in the viewer",
   "body": "The settings panel is `decade/src/chrome/panel.rs`, one row per setting, with Left and Right stepping its value. `decade/src/chrome/settings.rs` holds the `Settings` struct, its `Knob` enum, and a table of label, step, minimum and maximum for each knob.\n\nUnder decade-ecc356 five of the seven knobs belong to una or to nothing, and a sixth sets an animation una's ghost does not have. Which settings survive is decade-b41ed4, and this issue waits on it.\n\n## Proposal\n\nThe viewer composes the panel from una widgets, one row per setting that survives decade-b41ed4. An on-or-off setting, such as `follow_pointer`, is a `Ui::toggle`. A number, if any survives, is a `Ui::number` that takes its step and bounds from the table in `settings.rs`. A changed value goes to the server as a command over the viewer socket (decade-afd972) when the server needs it. If only toggles survive, they may become palette commands in place of a panel, as decade-b41ed4 settles.\n\n## Done when\n\nThe una viewer shows and changes every setting that survives decade-b41ed4, and each change is saved.",
   "type": "feature",
   "status": "open",
@@ -18,7 +18,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:43.030064216Z",
-  "updated_at": "2026-11-29T04:00:46.488914617Z",
+  "updated_at": "2026-11-29T04:00:58.436673767Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
