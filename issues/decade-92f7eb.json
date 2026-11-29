@@ -3,7 +3,7 @@
   "title": "Which modifier do decade's pane gestures use when a una app in a pane also uses Ctrl?",
   "body": "decade's panes will hold una apps, such as falx-gui and acre-gui. Under decade-ecc356 such an app is an ordinary Wayland client of the server and reaches the viewer as pixels. The viewer is a una app too and builds its panes with una's `Ui::panes`. Both levels then run una's pane chrome. Some of their gestures are the same.\n\n| gesture | in decade today | in a una app's own panes |\n|---|---|---|\n| hold Ctrl | shows the bar on decade's panes | shows the bar on the app's panes |\n| Ctrl and drag | moves a decade pane. In `press_on_chrome` in `decade/src/server/compositor/input.rs`, decade takes the press before its client sees it. | moves one of the app's panes |\n| the command palette's chord | Super+Shift+Space | Ctrl+Shift+P by default |\n\nA una app with one pane has no pane gestures to clash. The clash appears when an app with a split of its own runs in a decade pane. Holding Ctrl would show two sets of bars. A Ctrl drag would always move decade's pane and never the app's.\n\nThis question moved here from una's foam, where it was una-4bab95.\n\n## Three facts that bear on it\n\n- decade's other chords use Super. The viewer asks the host to leave them alone with the shortcuts inhibitor. The viewer holds the inhibitor only while decade's window is alone on its Hyprland workspace. When `Hyprland::alone` in `decade/src/viewer/hypr.rs` finds another mapped window there, `recount_alone` in `decade/src/viewer.rs` (about line 921) drops the inhibitor. Then Super chords go to Hyprland. A Super drag probably does too. Nobody has checked the drag. A move of the pane gestures to Super would stop working whenever decade shares its workspace.\n- una shows the pane bars whenever the pane modifier has been held for 50 ms. This holds even while the person types a chord on it. On Super, every decade chord would flash the bars. una-c971b0 in una's foam is that bug.\n- una already lets an app choose its pane modifier. una.toml's `pane_modifier` sets it for every una app. `Ui::set_pane_modifier` sets it for one app. This issue used to list a setting that names the modifier as a second option. That setting exists. The first option needs no new knob. decade calls `Ui::set_pane_modifier` with Super, and una apps keep Ctrl.\n\n## Options\n\n| option | cost |\n|---|---|\n| decade moves its pane gestures to Super. Super held shows decade's bars and a Super drag moves a decade pane. Ctrl is left to the app in the pane. | Jack's hands learn a new modifier for decade's panes. The gestures stop reaching decade while it shares its Hyprland workspace. decade's other Super chords already do the same. The bars flash on every Super chord until una-c971b0 is fixed. |\n| An app told it is inside decade turns its own pane gestures off. | An app with a split loses moving its panes by drag while in decade. It also needs some way to be told, and nobody has designed one. |\n\nThe lean was the first option. One modifier per level is a rule that is easy to hold. decade already owns Super. The first option needs una-c971b0 fixed first.\n\n## Decision\n\nJack accepted the lean on 2026-11-28. decade moves its pane gestures to Super once una-c971b0 is fixed. Ctrl is left to the app in the pane.\n\n## Open\n\n- Does any app besides decade want a split of its own? una's survey in una-7fa5e3 marks split panes as a maybe for acre-gui and falx-gui and a need for kata and foam-gui.\n\n## Done when\n\nJack has chosen, and decade-52123d sets the pane modifier to the choice.",
   "type": "decision",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -15,16 +15,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:13.095312339Z",
-  "updated_at": "2026-11-29T04:15:47.339228658Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T04:19:21.007611449Z",
+  "closed_at": "2026-11-29T04:19:21.007611449Z",
+  "close_reason": "Jack accepted the lean on 2026-11-28. decade's pane gestures move to Super once una-c971b0 in una's foam is fixed, and Ctrl is left to the app in the pane. decade-52123d now states this.",
+  "resolution": "done",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "4605830",
+      "branch": "dev"
+    }
   }
 }
