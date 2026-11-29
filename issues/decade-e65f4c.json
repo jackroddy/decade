@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:46.28094935Z",
-  "updated_at": "2026-11-29T03:57:27.877651071Z",
+  "updated_at": "2026-11-29T03:57:27.89133891Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -25,6 +25,14 @@
       "at": "2026-11-28T20:59:39.798216778Z",
       "author": "Jack Roddy/c106bc41",
       "text": "The clipboard point moved out of Open. una's clipboard holds text only today, and una-df8f43 in una's foam holds the work to carry any MIME type.",
+      "commit": "4605830",
+      "branch": "dev"
+    },
+    {
+      "id": "dd4eaca7",
+      "at": "2026-11-29T03:57:27.89133828Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "decade-3f0cba, the pointer shape over a pane, is folded into this issue's body, since una's `Surface::set_cursor` and `Cursor::from_name` have landed. The clipboard moved to its own issue, decade-96a8d5. una-df8f43, which the earlier note names, has landed.",
       "commit": "4605830",
       "branch": "dev"
     }
