@@ -3,7 +3,7 @@
   "title": "The viewer opens a una window and shows each pane's buffer on a una pane",
   "body": "Today's viewer is in `decade/src/viewer.rs`. It is a Wayland client of the host built on smithay-client-toolkit 0.19. It opens a window, shows the server's whole-frame dmabuf on one `wl_subsurface`, and sends raw input back. It sets the pointer shape a client asked for through `wp_cursor_shape_device_v1`, after looking the name up in `SHAPES`. `SHAPES` is a table of the cursor-shape protocol's 34 names. `decade/src/viewer/hypr.rs` switches the shortcuts inhibitor by what else is on the Hyprland workspace.\n\nUnder decade-ecc356 the viewer becomes a una app. Everything una needed to offer for it has landed in una.\n\n| the viewer needs | una has |\n|---|---|\n| to show a pane's dmabuf | `Surface::present_dmabuf(dmabuf, released)`. una runs `released` when the host is done with the buffer. |\n| to tell the server which formats to allocate in | `App::dmabuf_formats` lists the formats and modifiers the host accepts. |\n| to wake the loop when the server's socket has data | `App::waker` |\n| to keep the host from taking decade's Super chords | `App::inhibit_shortcuts` |\n| to tell a client its new size | the pane's size in pixels in `SurfaceSignal` |\n| to show the shape a client asked for over its pane | `Surface::set_cursor`. `Cursor::from_name` turns a cursor-shape name into una's `Cursor`. `None` hides the pointer. |\n\n## Proposal\n\nThe viewer is built on una's `App` and opens a una window.\n\n- Each pane is a `Ui::surface` box with its own `Surface`. The viewer shows the pane's dmabuf from the server with `Surface::present_dmabuf`. It sends `release` for the buffer when una runs `released`.\n- The viewer sends `App::dmabuf_formats` to the server as its `formats`.\n- A thread reads the server's socket and wakes the loop with `App::waker`. Another thread reads Hyprland's event socket for the policy in `hypr.rs`. The viewer applies that policy with `App::inhibit_shortcuts`.\n- When a pane's size in pixels changes in `SurfaceSignal`, the viewer tells the server. The server tells the client.\n- On `cursor_shape` the viewer calls `Surface::set_cursor` on that pane with `Cursor::from_name(name)`. On `cursor_hidden` it passes `None`. A name `Cursor::from_name` does not know shows the default arrow. Over the chrome, una's widgets set the shape as usual.\n- The routing of keys and the pointer is decade-ddd37f. The clipboard is decade-96a8d5.\n\n`viewer.rs`'s own window code, `SHAPES` and the smithay-client-toolkit dependency go.\n\n## Done when\n\n`decade` with no arguments opens a una window that shows each pane's buffer from the server at one texel per pixel, resizes clients with their panes, and shows each client's pointer shape over its pane.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -15,13 +15,13 @@
   ],
   "related": [],
   "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T05:37:22.249331112Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:46.28094935Z",
-  "updated_at": "2026-11-29T05:41:39.217359514Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T05:41:39.230566792Z",
+  "closed_at": "2026-11-29T05:41:39.230566792Z",
+  "close_reason": "The una viewer landed in f5c47c1. The note on this issue lists the decisions made and the pointer shape left unchecked.",
+  "resolution": "done",
   "notes": [
     {
       "id": "bb7faca0",
@@ -54,6 +54,9 @@
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "0352a3b",
+      "branch": "una"
+    }
   }
 }
