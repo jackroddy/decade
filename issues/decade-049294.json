@@ -3,7 +3,7 @@
   "title": "The command palette and the directory browser are una's palette in the viewer",
   "body": "`decade/src/chrome/menu.rs` holds the command palette in about 690 lines. It has a query field, submenus shown as a breadcrumb, a list that scrolls ten rows, and a directory browser. Its actions are fixed in code. The Super chords that open parts of it are hard-coded in `super_key` in `decade/src/server/compositor/input.rs`.\n\n## Proposal\n\n- The palette is una's. decade declares its actions as una commands with their chords, and its submenus with `Ui::command_group`.\n- With `Ui::open_palette_in`, decade opens the palette at a submenu with text already typed.\n- The directory browser stays decade's. decade reads what the user typed with `Ui::palette_query` and builds the rows from it. It declares each directory as a `Ui::completion` row that puts its path in the field.\n- A chosen command goes to the server as a command over the viewer socket (decade-e8cac9) or is a change the viewer makes itself.\n\n## Done when\n\nEvery action of today's palette and directory browser works in the una viewer through una's palette. The same chords open it.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -14,13 +14,13 @@
   ],
   "related": [],
   "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T06:14:16.832624919Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.52832014Z",
-  "updated_at": "2026-11-29T06:02:56.53413305Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T06:02:56.547022173Z",
+  "closed_at": "2026-11-29T06:02:56.547022173Z",
+  "close_reason": "c5a52e5 declares the palette's groups and the directory browser in una's palette. The Settings row waits for decade-0b4ae6, as a note records.",
+  "resolution": "done",
   "notes": [
     {
       "id": "973b9e69",
@@ -52,6 +52,9 @@
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "c5a52e5",
+      "branch": "una"
+    }
   }
 }
