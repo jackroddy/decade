@@ -18,7 +18,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:46.28094935Z",
-  "updated_at": "2026-11-29T04:15:15.741511814Z",
+  "updated_at": "2026-11-29T04:15:15.754617819Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -35,9 +35,10 @@
       "id": "dd4eaca7",
       "at": "2026-11-29T03:57:27.89133828Z",
       "author": "Jack Roddy/efe3120d",
-      "text": "decade-3f0cba, the pointer shape over a pane, is folded into this issue's body, since una's `Surface::set_cursor` and `Cursor::from_name` have landed. The clipboard moved to its own issue, decade-96a8d5. una-df8f43, which the earlier note names, has landed.",
+      "text": "una's `Surface::set_cursor` and `Cursor::from_name` have landed. decade-3f0cba covered the pointer shape over a pane. It is now folded into this issue's body. The clipboard moved to its own issue, decade-96a8d5. Note bb7faca0 names una-df8f43, and that issue has landed.",
       "commit": "4605830",
-      "branch": "dev"
+      "branch": "dev",
+      "edited_at": "2026-11-29T04:15:15.754617529Z"
     }
   ],
   "stamps": {
