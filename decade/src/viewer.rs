@@ -1,16 +1,22 @@
+mod agents;
 mod clipboard;
+#[cfg(test)]
+mod frames;
 mod hypr;
 mod input;
 mod link;
 mod pane_chrome;
 mod panes;
 mod script;
+mod sidebar;
 mod state;
+mod top_bar;
 
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use una::{App, CellRect, Cursor, Drop, Event, Face, Length, Modifier, PanePart, Rect, Spec};
+use una::Spec;
+use una::{App, CellRect, Cursor, Drop, Event, Face, Flow, Length, Modifier, PanePart, Rect};
 use una::{Surface, Ui, Waker};
 
 use crate::control::connect_or_start;
@@ -19,6 +25,7 @@ use clipboard::Bridge;
 use input::{Action, Context, Input};
 use link::{Inbox, Link};
 use panes::{Buffer, Mirror, PaneView, Place};
+use sidebar::Sidebar;
 use state::Chrome;
 
 /// The cells a resize chord moves a pane's edge by.
@@ -48,6 +55,7 @@ pub fn run(class: &str, script: Option<&str>) {
         serials: HashMap::new(),
         panes: HashMap::new(),
         input: Input::default(),
+        sidebar: Sidebar::default(),
         clipboard: Bridge::default(),
         started: false,
         exit: None,
@@ -89,6 +97,7 @@ struct Viewer {
     serials: HashMap<u32, u32>,
     panes: HashMap<u32, PaneView>,
     input: Input,
+    sidebar: Sidebar,
     clipboard: Bridge,
 
     /// Whether the first frame has run.
@@ -120,7 +129,29 @@ impl Viewer {
             height: Length::Fill(1),
             ..Spec::default()
         };
-        let root = ui.group(spec, |ui| self.build(ui)).rect;
+        let mut chosen = Vec::new();
+        let root = ui
+            .group(spec, |ui| {
+                if self.welcomed {
+                    chosen = top_bar::build(ui, &self.chrome, &self.link);
+                }
+                let row = Spec {
+                    flow: Flow::Row,
+                    width: Length::Fill(1),
+                    height: Length::Fill(1),
+                    ..Spec::default()
+                };
+                ui.group(row, |ui| {
+                    if self.welcomed {
+                        chosen.extend(self.sidebar.build(ui, &self.chrome, &self.link));
+                    }
+                    self.build(ui);
+                });
+            })
+            .rect;
+        for action in chosen {
+            self.act(ui, action);
+        }
         self.send_layout();
         self.focus_client(ui);
         self.send_window(ui, root);
@@ -355,6 +386,10 @@ impl Viewer {
             Action::Clipboard(chord) => ViewerMessage::Chord { chord },
             Action::Palette => {
                 ui.open_palette();
+                return;
+            }
+            Action::NewWorkspace => {
+                ui.open_palette_in(&["New workspace"], "");
                 return;
             }
             Action::Focus(_)

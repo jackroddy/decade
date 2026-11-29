@@ -27,6 +27,9 @@ pub enum Action {
     Sidebar,
     NextNeeding,
     Clipboard(wire::Chord),
+
+    /// Opens the palette at the directory browser for a new workspace.
+    NewWorkspace,
 }
 
 /// decade's commands, with the chord each has unless una's settings give it another.

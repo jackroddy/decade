@@ -1,4 +1,7 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
+
+use super::agents;
 
 use crate::wire::{Agent, Consent, Group, Recording, ServerMessage, Tab, Workspace};
 
@@ -153,6 +156,88 @@ impl Chrome {
         (*at == pane && pane != 0).then_some(label.as_str())
     }
 
+    /// The workspace's agents, the one its card shows first: live before
+    /// dim, then the most urgent, then the one whose state changed last.
+    pub fn agents_of(&self, workspace: u32) -> Vec<&Agent> {
+        let mut agents: Vec<&Agent> = (self.agents.get(&workspace))
+            .map_or(Vec::new(), |agents| agents.value.iter().collect());
+        agents.sort_by_key(|agent| {
+            Reverse((
+                agent.dim == 0,
+                agents::live_state(agent),
+                Reverse(agent.age),
+            ))
+        });
+        agents
+    }
+
+    /// The age of an agent of `workspace` at `now_ms`, from the age it came with.
+    pub fn agent_age(&self, workspace: u32, age: u32, now_ms: u64) -> u64 {
+        let since = (self.agents.get(&workspace)).map_or(0, |agents| agents.at_ms);
+        u64::from(age) + now_ms.saturating_sub(since)
+    }
+
+    /// The state of the agent the workspace's card shows, when that agent is live.
+    pub fn live_state(&self, workspace: u32) -> u32 {
+        (self.agents_of(workspace).first()).map_or(0, |agent| agents::live_state(agent))
+    }
+
+    /// The workspaces in the sidebar's order: the ungrouped ones, then
+    /// each group's in the groups' order. In each, awake before asleep,
+    /// then the most urgent, then the picker's order.
+    pub fn sidebar_order(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = (self.order.iter().copied())
+            .filter(|id| self.workspaces.contains_key(id))
+            .collect();
+        ids.sort_by_key(|id| {
+            let workspace = &self.workspaces[id];
+            let section = (self.groups.iter())
+                .position(|group| group.id == workspace.group)
+                .map_or(0, |index| index + 1);
+            (section, workspace.asleep, Reverse(self.live_state(*id)))
+        });
+        ids
+    }
+
+    /// The workspace after the shown one in the sidebar's order whose
+    /// card shows an agent in `state`, wrapping round.
+    pub fn next_in(&self, state: u32) -> Option<u32> {
+        let ids = self.sidebar_order();
+        let at = ids.iter().position(|&id| id == self.showing).unwrap_or(0);
+        (1..=ids.len())
+            .map(|step| ids[(at + step) % ids.len()])
+            .find(|&id| id != self.showing && self.live_state(id) == state)
+    }
+
+    /// The text on a tab's pill in the top bar: the name the person gave
+    /// it, or else the label of the pane tab its focused pane shows.
+    pub fn tab_label(&self, tab: u32) -> String {
+        let Some(tab) = self.tabs.get(&tab) else {
+            return String::new();
+        };
+        if !tab.name.is_empty() {
+            return tab.name.clone();
+        }
+        (tab.panes.iter())
+            .find(|pane| pane.id == tab.focused)
+            .and_then(|pane| pane.labels.get(pane.shown as usize))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The most urgent live state of the agents in the panes of `tab`.
+    pub fn tab_state(&self, tab: u32) -> u32 {
+        let Some(tab) = self.tabs.get(&tab) else {
+            return 0;
+        };
+        (self.agents.get(&tab.workspace).into_iter())
+            .flat_map(|agents| &agents.value)
+            .filter(|agent| tab.panes.iter().any(|pane| pane.id == agent.pane))
+            .map(agents::live_state)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The most urgent state of the workspace's agents, as `agents` numbers states.
     fn state(&self, workspace: u32) -> u32 {
         (self.agents.get(&workspace))
@@ -166,7 +251,7 @@ impl Chrome {
     pub fn next_needing(&self) -> Option<u32> {
         (self.order.iter().copied())
             .filter(|&id| id != self.showing && self.state(id) >= DONE)
-            .max_by_key(|&id| (self.state(id), std::cmp::Reverse(self.position(id))))
+            .max_by_key(|&id| (self.state(id), Reverse(self.position(id))))
     }
 
     fn position(&self, id: u32) -> usize {

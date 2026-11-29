@@ -149,7 +149,7 @@ fn centred(ui: &mut Ui, children: impl FnOnce(&mut Ui)) {
 }
 
 /// An icon button with a tooltip, and whether it was clicked.
-fn button(ui: &mut Ui, key: &str, icon: char, tip: &str) -> bool {
+pub fn button(ui: &mut Ui, key: &str, icon: char, tip: &str) -> bool {
     let signal = ui.icon_button(ui.id(key), icon);
     ui.tooltip(signal, tip);
     signal.clicked
@@ -183,13 +183,11 @@ pub fn close_clicked(events: &[Event]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use una::{CellRect, FrameInput, Metrics, Modifier, Mods, PanePart, PaneTree, Shape, Size};
+    use una::{CellRect, Modifier, Mods, PanePart, PaneTree};
 
+    use super::super::frames::{self, Text, click, find};
     use super::*;
     use crate::wire::{Recording, ServerMessage};
-
-    /// A text a frame drew, and where.
-    type Text = (String, (f64, f64));
 
     fn pane(flags: u32) -> TabPane {
         TabPane {
@@ -202,8 +200,8 @@ mod tests {
         }
     }
 
-    /// The text of every shape a frame at `now_ms` drew, with the bar of
-    /// `shown` built into a one-pane tree, and the commands the bar sent.
+    /// A frame with the bar of `shown` built into a one-pane tree, and
+    /// the commands the bar sent.
     fn frame(
         ui: &mut Ui,
         now_ms: u64,
@@ -211,27 +209,6 @@ mod tests {
         shown: &TabPane,
         chrome: &Chrome,
     ) -> (Vec<Text>, Vec<ViewerMessage>) {
-        let cell = Size {
-            width: 10,
-            height: 20,
-        };
-        let input = FrameInput {
-            window: Size {
-                width: 800,
-                height: 400,
-            },
-            scale: 120,
-            metrics: Metrics {
-                cell,
-                large_cell: cell,
-            },
-            now_ms,
-            events,
-            clipboard: None,
-            clipboard_types: Vec::new(),
-            primary: None,
-            primary_types: Vec::new(),
-        };
         let area = CellRect {
             column: 0,
             row: 0,
@@ -240,19 +217,13 @@ mod tests {
         };
         let mut tree = PaneTree::new(area, shown.name.clone());
         let mut sent = Vec::new();
-        let scene = ui.frame(input, |ui| {
+        let texts = frames::frame(ui, now_ms, events, |ui| {
             ui.panes(&mut tree, |ui, _, part| {
                 if part == PanePart::Bar {
                     sent.extend(bar(ui, shown, true, chrome));
                 }
             });
         });
-        let texts = (scene.shapes.into_iter())
-            .filter_map(|shape| match shape {
-                Shape::Text { text, at, .. } => Some((text, (at.x as f64, at.y as f64))),
-                _ => None,
-            })
-            .collect();
         (texts, sent)
     }
 
@@ -273,31 +244,17 @@ mod tests {
             logo: true,
             ..Mods::default()
         };
-        let shows = |texts: &[Text], text: &str| {
-            (texts.iter())
-                .find(|(shown, _)| shown == text)
-                .map(|&(_, at)| at)
-        };
         let (texts, _) = frame(&mut ui, 0, vec![Event::Mods(logo)], &shown, &chrome);
-        assert!(shows(&texts, "scratch").is_none());
+        assert!(find(&texts, "scratch").is_none());
         let (texts, sent) = frame(&mut ui, 400, Vec::new(), &shown, &chrome);
         for tag in ["rec 0:07", "pinned", "zoom", "scratch", "input"] {
-            assert!(shows(&texts, tag).is_some(), "{tag}");
+            assert!(find(&texts, tag).is_some(), "{tag}");
         }
         assert!(sent.is_empty());
 
-        let (x, y) = shows(&texts, &PIN_ICON.to_string()).unwrap();
-        let press = |pressed| Event::PointerButton {
-            button: Button::Left,
-            pressed,
-            at: (x + 4.0, y + 4.0),
-            time_ms: 0,
-        };
-        let moved = Event::PointerMoved {
-            at: (x + 4.0, y + 4.0),
-        };
-        frame(&mut ui, 500, vec![moved, press(true)], &shown, &chrome);
-        let (_, sent) = frame(&mut ui, 520, vec![press(false)], &shown, &chrome);
+        let (press, release) = click(find(&texts, &PIN_ICON.to_string()).unwrap());
+        frame(&mut ui, 500, press, &shown, &chrome);
+        let (_, sent) = frame(&mut ui, 520, release, &shown, &chrome);
         let sent: Vec<String> = sent.iter().map(|message| format!("{message:?}")).collect();
         assert_eq!(sent, ["SetFlag { pane: 1, flag: 1, on: false }"]);
     }
