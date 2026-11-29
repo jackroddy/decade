@@ -3,7 +3,7 @@
   "title": "The pane chrome is una's panes, built in the viewer from the layout the server sends",
   "body": "Today the server draws decade's pane chrome with `decade-ui`'s `panes` module. That covers the pane bars, the pane tabs, zoom, and the drags that resize and move panes. In `decade/src/server/workspace.rs`, the server keeps each workspace's layout in `decade-ui`'s `Layout` and `Pane`. It runs the drags in `decade/src/server/compositor/input.rs`. `decade-ui/src/panes.rs` also draws decade's marks on a pane. The outline pulses when an agent points at the pane (`Pulse`), pulses red with a timer tag while an agent records it (`Recording`), and pulses yellow with a tag while an agent's input plays in it (`Driven`). Tags on the pane show that it is pinned, zoomed or a scratch pane, and whether agents may play input in it. Buttons on its bar toggle the pin, the scratch mark and the input permission, and restart its program. `decade/src/server/workspace.rs` builds both (about lines 380 to 405).\n\nuna has the same pieces.\n\n- `PaneTree` in una's `src/panes.rs` is a tree of panes split on a grid of cells. It has tabs, zoom, resizing and dropping one pane beside another. A tab's `ContentId` is the app's id for what it shows.\n- `Ui::panes(tree, build)` builds the panes of a `PaneTree` from boxes. Each pane has an outline. A pane with more than one tab also has a strip of tabs. A press focuses a pane. A drag on a boundary resizes. A drag on a pane's name moves the pane with drop zones. So does a drag on the pane with the modifier held.\n- `Ui::panes` calls `build` for each visible pane's content (`PanePart::Content`) and its bar (`PanePart::Bar`). It declares commands for the focused pane, such as `pane.zoom` and `pane.close`. It returns a `PanesSignal` with the pane asked to close and whether the tree changed.\n\n## Proposal\n\nThe viewer builds a `PaneTree` from the layout in the chrome state the server sends (decade-afd972) and draws it with `Ui::panes`. Jack decided on 2026-11-28 in decade-9e9783 that the server owns the layout. The viewer applies a change to its tree at once and sends it to the server as a command. The server's next state overwrites the viewer's tree when the two differ.\n\n- Each pane's content is a `Ui::surface` showing that pane's dmabuf (decade-e65f4c).\n- When `PanesSignal::changed` is set, the viewer sends the change to the server as a command. `changed` misses a change of focus or of the shown tab today. una-670c05 in una's foam is that bug.\n- `PanesSignal::close` becomes a close command to the server. The server decides whether the pane closes.\n- Jack decided in decade-92f7eb that decade's pane gestures use Super. The viewer sets that with `Ui::set_pane_modifier` once una-c971b0 in una's foam is fixed.\n\nThe marks the pane chrome must carry:\n\n| mark | how it is drawn | waits on |\n|---|---|---|\n| the pulse of an agent's `point` | a pulse on the pane's outline | una-45f4d9 in una's foam |\n| an agent recording the pane | a red pulse, and a tag with the time in the bar | una-45f4d9 for the pulse |\n| an agent's input playing in the pane | a yellow pulse, and a tag in the bar | una-45f4d9 for the pulse |\n| a pane needing attention | a mark on the outline | una-45f4d9 |\n| pinned, zoomed, scratch pane, input allowed | tags decade builds in `PanePart::Bar` | nothing |\n| the pin, scratch, input and restart buttons | buttons decade builds in `PanePart::Bar` | nothing |\n\n## Closing a pane\n\n`Ui::panes` declares `pane.close`. The palette lists it, and una.toml can bind it to a chord. decade's `CLAUDE.md` says no keybind closes a pane. Jack decided on 2026-11-28 in una-40bd68, in una's foam, that an app can leave `pane.close` out. decade leaves it out. The una change has no issue of its own yet.\n\n## Done when\n\nThe viewer draws decade's panes with `Ui::panes`. Every drag and pane command reaches the server. Every mark in the table shows. decade leaves `pane.close` out, so no keybind closes a pane.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "open",
   "priority": 2,
   "labels": [
     "decade"
@@ -16,11 +16,11 @@
     "decade-afd972"
   ],
   "related": [],
-  "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T05:59:49.693304811Z",
+  "assignee": null,
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T05:50:27.397345977Z",
+  "updated_at": "2026-11-29T05:50:27.409741404Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
