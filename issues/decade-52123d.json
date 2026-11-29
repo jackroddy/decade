@@ -20,11 +20,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T04:17:04.678031894Z",
+  "updated_at": "2026-11-29T04:33:45.273040838Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "da9f5ab5",
+      "at": "2026-11-29T04:33:45.273039978Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The una change that leaves `pane.close` out is filed as una-a39472 in una's foam.",
+      "commit": "4605830",
+      "branch": "dev"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
