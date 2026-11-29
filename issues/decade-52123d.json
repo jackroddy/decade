@@ -9,14 +9,15 @@
   "parent": "decade-abadd8",
   "blocked_by": [
     "decade-e8cac9",
-    "decade-92f7eb"
+    "decade-92f7eb",
+    "decade-9e9783"
   ],
   "related": [],
   "assignee": null,
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T03:57:49.344189225Z",
+  "updated_at": "2026-11-29T03:57:49.355946384Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
