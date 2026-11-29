@@ -12,6 +12,13 @@ command line and what the tool writes.
 
 ### Added
 
+- `decade --script FILE` plays a script of key and pointer input in the
+  viewer and closes the viewer at its end. The steps are `key`, `type`,
+  `move`, `click`, `right-click`, `drag`, `scroll`, `wait` and `shot`.
+  Positions are in the window's pixels. `shot FILE` saves an image of
+  the viewer's window with `grim -T`, and so needs Hyprland. The input
+  reaches the panes' programs and decade's chords. una's own widgets do
+  not see it.
 - The MCP tool `scratch.input` plays a script of pointer and key input
   in a scratch pane in the shown tab. Its steps are `move`, `click`,
   `press`, `release`, `drag`, `key`, `type` and `wait`. A point is in
@@ -196,17 +203,18 @@ command line and what the tool writes.
   client and its popups into a buffer of its own, at the pane's size,
   and draws no chrome. It sends viewers the state the chrome is drawn
   from and applies the commands they send back. A viewer routes the
-  person's input and forwards each event to the pane it lands on. The
-  viewer that `decade` starts with no arguments cannot show these
-  buffers. A viewer built on una replaces it.
+  person's input and forwards each event to the pane it lands on.
+- `decade` with no arguments opens a una app as its viewer. The viewer
+  shows each pane's buffer on a una pane, one texel to a pixel when the
+  sizes match. una draws the pane outlines and the strips of pane tabs.
+  The viewer runs decade's Super chords itself and sends the server the
+  changes they make. Holding Super while dragging moves a pane. The
+  viewer draws no sidebar, top bar, menu, dialog or picker yet.
 - Workspaces and groups are numbered from 1. `decade list` shows the
   new numbers, and so do the app ids decade gives its terminals.
 - A screenshot, and each frame of a recording, is the pane's client
   rendered on its own. Before, decade cut the pane out of a render of
   the whole window.
-- `decade script` sends `ready` for each pane of the tab it is shown,
-  and `shot` saves the newest frame of the focused pane. `move`, `click`
-  and `drag` take positions in the focused pane's pixels.
 - A capture asked for while the dialog is up for another is refused with
   "decade is already asking the person about another capture". Before,
   the reason said "screenshot".
@@ -287,6 +295,7 @@ command line and what the tool writes.
 
 ### Removed
 
+- `decade script FILE`. `decade --script FILE` takes its place.
 - The camera flash and the white layer over a pane after a capture.
 - The server's pointer move, which put the host's pointer in the middle
   of a pane a chord focused.

@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::script;
+use crate::keys;
 use crate::wire::{BTN_LEFT, BTN_RIGHT};
 
 const BTN_MIDDLE: u32 = 0x112;
@@ -285,7 +285,7 @@ impl Timeline {
                 self.push(DRAG_SETTLE_MS, Input::Button(button, false));
             }
             Step::Key { key } => {
-                let (modifiers, key) = script::chord(key)?;
+                let (modifiers, key) = keys::chord(key)?;
                 for &modifier in &modifiers {
                     self.push(0, Input::Key(modifier, true));
                 }
@@ -357,7 +357,7 @@ fn code(button: Button) -> u32 {
 
 /// The one key `name` names, with no modifiers.
 fn lone_key(name: &str) -> Result<u32, String> {
-    match script::chord(name)? {
+    match keys::chord(name)? {
         (modifiers, key) if modifiers.is_empty() => Ok(key),
         _ => Err(format!(
             "{name} is a chord, and press and release take one key"
@@ -370,7 +370,7 @@ fn typed_key(ch: char) -> Option<(u32, bool)> {
     match ch {
         '\n' => Some((KEY_ENTER, false)),
         '\t' => Some((KEY_TAB, false)),
-        _ => script::char_key(ch),
+        _ => keys::char_key(ch),
     }
 }
 

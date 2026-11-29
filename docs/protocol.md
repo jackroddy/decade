@@ -664,7 +664,7 @@ optional `pane`, `steps` and an optional `cell`:
 `button` is `left`, `right` or `middle`. It is `left` by default. A
 `key` is a key's name, such as `Return`, `Escape`, `Tab`, `BackSpace`,
 `Up` or `a`. It may also be a chord, such as `ctrl+c` or `ctrl+shift+c`.
-The names are the ones `decade script` takes. `type` takes the
+The names are the ones the `key` step of `decade --script` takes. `type` takes the
 characters of a US keyboard. A newline in its text types Return and a
 tab types Tab. During a glide, decade moves the pointer about 60 times a
 second, slowly at the start and the end. With `ms` 0 the pointer jumps.

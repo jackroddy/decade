@@ -1,170 +1,58 @@
 mod clipboard;
 mod hypr;
+mod input;
+mod link;
+mod panes;
+mod script;
+mod state;
 
 use std::collections::HashMap;
-use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::net::UnixStream;
+use std::sync::mpsc::{self, Receiver, Sender};
 
-use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
-use smithay_client_toolkit::dmabuf::{DmabufFeedback, DmabufHandler, DmabufState};
-use smithay_client_toolkit::output::{OutputHandler, OutputState};
-use smithay_client_toolkit::reexports::calloop::generic::Generic;
-use smithay_client_toolkit::reexports::calloop::{
-    EventLoop, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
-};
-use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
-use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
-use smithay_client_toolkit::shell::WaylandSurface;
-use smithay_client_toolkit::shell::xdg::XdgShell;
-use smithay_client_toolkit::shell::xdg::window::{
-    Window, WindowConfigure, WindowDecorations, WindowHandler,
-};
-use smithay_client_toolkit::subcompositor::SubcompositorState;
-use smithay_client_toolkit::{
-    delegate_compositor, delegate_dmabuf, delegate_output, delegate_registry,
-    delegate_subcompositor, delegate_xdg_shell, delegate_xdg_window, registry_handlers,
-};
-use wayland_client::globals::{GlobalList, registry_queue_init};
-use wayland_client::protocol::{
-    wl_buffer::WlBuffer, wl_data_device_manager::WlDataDeviceManager, wl_keyboard, wl_keyboard::WlKeyboard, wl_output, wl_pointer,
-    wl_pointer::WlPointer, wl_region::WlRegion, wl_seat, wl_seat::WlSeat, wl_subsurface::WlSubsurface, wl_surface::WlSurface,
-};
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
-use wayland_protocols::wp::cursor_shape::v1::client::{
-    wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
-    wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
-};
-use wayland_protocols::wp::fractional_scale::v1::client::{
-    wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
-    wp_fractional_scale_v1::{self, WpFractionalScaleV1},
-};
-use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
-    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1,
-    zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1,
-};
-use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-    zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1},
-    zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
-};
-use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
-use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
-use wayland_protocols::wp::viewporter::client::{
-    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
-};
-
-use decade_ui::palette;
+use una::{App, CellRect, Cursor, Drop, Event, Face, Length, Modifier, PanePart, Rect, Spec};
+use una::{Surface, Ui, Waker};
 
 use crate::control::connect_or_start;
-use crate::lines::Lines;
-use crate::wire::{self, Decoder, Format, Outbox, Plane, SCALE, ServerMessage, ViewerMessage};
-use clipboard::Clipboard;
-use hypr::Hyprland;
+use crate::wire::{self, ServerMessage, ViewerMessage};
+use clipboard::Bridge;
+use input::{Action, Context, Input};
+use link::{Inbox, Link};
+use panes::{Buffer, Mirror, PaneView, Place};
+use state::Chrome;
 
-const DEFAULT_SIZE: (u32, u32) = (1280, 800);
+/// The cells a resize chord moves a pane's edge by.
+const RESIZE_STEP: u32 = 2;
 
-// xkb's eight real modifiers have fixed indices, Shift
-// first; Caps Lock is Lock, and the standard keymaps
-// bind Num Lock to Mod2
-const XKB_CAPS_LOCK: u32 = 1 << 1;
-const XKB_NUM_LOCK: u32 = 1 << 4;
-
-// the names of cursor-shape-v1's version 1 shapes, in the
-// order of its enum, which starts at 1
-const SHAPES: [&str; 34] = [
-    "default",
-    "context-menu",
-    "help",
-    "pointer",
-    "progress",
-    "wait",
-    "cell",
-    "crosshair",
-    "text",
-    "vertical-text",
-    "alias",
-    "copy",
-    "move",
-    "no-drop",
-    "not-allowed",
-    "grab",
-    "grabbing",
-    "e-resize",
-    "n-resize",
-    "ne-resize",
-    "nw-resize",
-    "s-resize",
-    "se-resize",
-    "sw-resize",
-    "w-resize",
-    "ew-resize",
-    "ns-resize",
-    "nesw-resize",
-    "nwse-resize",
-    "col-resize",
-    "row-resize",
-    "all-scroll",
-    "zoom-in",
-    "zoom-out",
-];
-
-pub fn run(class: String) {
-    let server = match connect_or_start() {
-        Ok(server) => server,
-        Err(error) => fail(&error),
+/// Opens the viewer's window on the server, starting a server when none runs,
+/// and plays the script at `script` in it when there is one.
+pub fn run(class: &str, script: Option<&str>) {
+    let script = script.map(|path| script::load(path).unwrap_or_else(|error| fail(&error)));
+    let server = connect_or_start().unwrap_or_else(|error| fail(&error));
+    let app = App::new(class).unwrap_or_else(|error| fail(&error.to_string()));
+    let (sender, inbox) = mpsc::channel();
+    let link =
+        link::start(server, sender.clone(), app.waker()).unwrap_or_else(|error| fail(&error));
+    hypr::watch(sender.clone(), app.waker());
+    let mut viewer = Viewer {
+        link,
+        inbox,
+        formats: app.dmabuf_formats().to_vec(),
+        script: script.map(|script| (script, sender, app.waker())),
+        chrome: Chrome::default(),
+        welcomed: false,
+        window: None,
+        cells: None,
+        mirror: None,
+        serial: 0,
+        serials: HashMap::new(),
+        panes: HashMap::new(),
+        input: Input::default(),
+        clipboard: Bridge::default(),
+        started: false,
+        exit: None,
     };
-    if let Err(error) = server.set_nonblocking(true) {
-        fail(&format!(
-            "the server socket would not go nonblocking: {error}"
-        ));
-    }
-    let connection = Connection::connect_to_env()
-        .unwrap_or_else(|error| fail(&format!("no Wayland display to open a window on: {error}")));
-    let (globals, queue) = registry_queue_init::<Viewer>(&connection)
-        .unwrap_or_else(|error| fail(&format!("the Wayland registry did not load: {error}")));
-    let qh = queue.handle();
-    let mut event_loop: EventLoop<'static, Viewer> =
-        EventLoop::try_new().unwrap_or_else(|error| fail(&error.to_string()));
-    WaylandSource::new(connection.clone(), queue)
-        .insert(event_loop.handle())
-        .unwrap_or_else(|error| fail(&error.to_string()));
-
-    event_loop
-        .handle()
-        .insert_source(
-            Generic::new(
-                server
-                    .try_clone()
-                    .unwrap_or_else(|error| fail(&error.to_string())),
-                Interest::READ,
-                Mode::Level,
-            ),
-            |_, _, viewer: &mut Viewer| {
-                viewer.server_readable();
-                Ok(PostAction::Continue)
-            },
-        )
-        .unwrap_or_else(|error| fail(&error.to_string()));
-
-    let mut viewer = Viewer::open(&globals, qh, event_loop.handle(), class, server);
-    viewer.inhibit_shortcuts(true);
-    viewer.watch_hyprland(&event_loop);
-
-    let exit = loop {
-        let timeout = (!viewer.outbox.is_empty()).then_some(wire::OUTBOX_RETRY);
-        if let Err(error) = event_loop.dispatch(timeout, &mut viewer) {
-            eprintln!("decade: the Wayland connection failed: {error}");
-            break 1;
-        }
-        if let Err(error) = viewer.outbox.send(&viewer.server) {
-            eprintln!("decade: writing to the server failed: {error}");
-            break 1;
-        }
-        let _ = connection.flush();
-        if let Some(code) = viewer.exit {
-            break code;
-        }
-    };
-    std::process::exit(exit);
+    app.run(|ui| viewer.frame(ui));
+    std::process::exit(viewer.exit.unwrap_or(0));
 }
 
 fn fail(message: &str) -> ! {
@@ -172,1296 +60,474 @@ fn fail(message: &str) -> ! {
     std::process::exit(1);
 }
 
-fn missing(name: &str) -> ! {
-    fail(&format!("the host has no {name}"))
-}
-
-/// A 1×1 buffer of the background colour, for the window behind the frame.
-fn background(globals: &GlobalList, qh: &QueueHandle<Viewer>) -> WlBuffer {
-    let manager: WpSinglePixelBufferManagerV1 = globals
-        .bind(qh, 1..=1, ())
-        .unwrap_or_else(|_| missing("wp_single_pixel_buffer_manager_v1"));
-    let [red, green, blue, alpha] = palette::get()
-        .background
-        .map(|c| (c as f64 * u32::MAX as f64) as u32);
-    let buffer = manager.create_u32_rgba_buffer(red, green, blue, alpha, qh, ());
-    manager.destroy();
-    buffer
-}
-
-/// Where a frame sits in the window.
-struct Fit {
-    /// The frame's size in physical pixels.
-    frame: (u32, u32),
-
-    /// The frame's place in the window, in logical pixels.
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-}
-
-impl Fit {
-    /// Compute the fit of a frame in a window: the whole window when the frame
-    /// is the window's physical size, else the frame scaled to fit and centred.
-    fn new(frame: (u32, u32), window: (u32, u32), physical: (u32, u32)) -> Fit {
-        let (width, height) = window;
-        if frame == physical || frame.0 == 0 || frame.1 == 0 {
-            return Fit {
-                frame,
-                x: 0,
-                y: 0,
-                width,
-                height,
-            };
-        }
-        let (frame_width, frame_height) = (frame.0 as u64, frame.1 as u64);
-        let (window_width, window_height) = (width as u64, height as u64);
-        let (fit_width, fit_height) = if frame_width * window_height >= frame_height * window_width
-        {
-            let fit_height = (frame_height * window_width + frame_width / 2) / frame_width;
-            (window_width, fit_height)
-        } else {
-            let fit_width = (frame_width * window_height + frame_height / 2) / frame_height;
-            (fit_width, window_height)
-        };
-        let (fit_width, fit_height) = (fit_width.max(1) as u32, fit_height.max(1) as u32);
-        Fit {
-            frame,
-            x: (width as i32 - fit_width as i32) / 2,
-            y: (height as i32 - fit_height as i32) / 2,
-            width: fit_width,
-            height: fit_height,
-        }
-    }
-
-    /// The frame pixels per logical pixel, across and down.
-    fn scale(&self) -> (f64, f64) {
-        (
-            self.frame.0 as f64 / self.width.max(1) as f64,
-            self.frame.1 as f64 / self.height.max(1) as f64,
-        )
-    }
-
-    /// Convert a window-local position to physical pixels of the frame.
-    fn to_frame(&self, x: f64, y: f64) -> (f64, f64) {
-        let (x_scale, y_scale) = self.scale();
-        ((x - self.x as f64) * x_scale, (y - self.y as f64) * y_scale)
-    }
-}
-
-fn shape(name: &str) -> Shape {
-    SHAPES
-        .iter()
-        .position(|&shape| shape == name)
-        .and_then(|index| Shape::try_from(index as u32 + 1).ok())
-        .unwrap_or(Shape::Default)
-}
-
 struct Viewer {
-    registry_state: RegistryState,
-    output_state: OutputState,
-    dmabuf_state: DmabufState,
-    qh: QueueHandle<Viewer>,
-    loop_handle: LoopHandle<'static, Viewer>,
-    window: Window,
+    link: Link,
+    inbox: Receiver<Inbox>,
 
-    /// The background buffer the window shows behind the frame.
-    background: WlBuffer,
-    window_viewport: WpViewport,
+    /// The dmabuf formats and modifiers the host imports.
+    formats: Vec<(u32, u64)>,
 
-    /// The subsurface the frame is shown on, above the window.
-    subsurface: WlSubsurface,
-    frame_surface: WlSurface,
-    frame_viewport: WpViewport,
-
-    server: UnixStream,
-    decoder: Decoder,
-    outbox: Outbox,
-
-    /// The window's logical size.
-    size: (u32, u32),
-
-    /// The window's scale, in 120ths.
-    scale: u32,
-    fractional: bool,
-    configured: bool,
-
-    /// The formats the host imports for the window.
-    formats: Option<Vec<Format>>,
-
-    /// The size and scale the server last heard, once `hello` is sent.
-    sent: Option<(u32, u32, u32)>,
+    /// The script to play once the server's state has arrived.
+    script: Option<(script::Script, Sender<Inbox>, Waker)>,
+    chrome: Chrome,
     welcomed: bool,
 
-    /// The host's key repeat rate and delay, once the host has sent them.
-    repeat: Option<(u32, u32)>,
-    frames: Frames,
-    seat: WlSeat,
-    pointer: Pointer,
-    keyboard: Option<WlKeyboard>,
-    keys: Keys,
-    clipboard: Clipboard,
-    inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
-    inhibitor: Option<ZwpKeyboardShortcutsInhibitorV1>,
-    hyprland: Option<Hyprland>,
+    /// The window's logical size and scale, as last sent.
+    window: Option<(u32, u32, u32)>,
+
+    /// The cell size and the panes' columns and rows, as last sent.
+    cells: Option<(u32, u32, u32, u32)>,
+
+    /// The shown tab's tree.
+    mirror: Option<Mirror>,
+
+    /// The serial of the newest `layout`.
+    serial: u32,
+
+    /// The serial of the newest `layout` for each tab.
+    serials: HashMap<u32, u32>,
+    panes: HashMap<u32, PaneView>,
+    input: Input,
+    clipboard: Bridge,
+
+    /// Whether the first frame has run.
+    started: bool,
     exit: Option<i32>,
 }
 
-struct Imported {
-    /// The host's buffer, once it has created it.
-    buffer: Option<WlBuffer>,
-    params: ZwpLinuxBufferParamsV1,
-    width: u32,
-    height: u32,
-}
-
-#[derive(Default)]
-struct Frames {
-    buffers: HashMap<u32, Imported>,
-
-    /// A frame not yet on screen.
-    pending: Option<Pending>,
-
-    /// The size of the frame on screen.
-    shown: Option<(u32, u32)>,
-}
-
-struct Pending {
-    id: u32,
-
-    /// The source watching the frame's fence, until the fence signals.
-    fence: Option<RegistrationToken>,
-}
-
-impl Imported {
-    fn destroy(self) {
-        if let Some(buffer) = self.buffer {
-            buffer.destroy();
-        }
-        self.params.destroy();
-    }
-}
-
-struct Pointer {
-    shape_manager: Option<WpCursorShapeManagerV1>,
-    pointer: Option<WlPointer>,
-    shape_device: Option<WpCursorShapeDeviceV1>,
-    enter_serial: Option<u32>,
-
-    /// The time of the latest timed pointer event, for `pointer` on enter.
-    time: u32,
-
-    /// The cursor the server asked for, or None when hidden.
-    cursor: Option<Shape>,
-
-    /// The scroll on each axis in the current pointer frame, vertical first.
-    scroll: [Scroll; 2],
-    scroll_source: u32,
-}
-
-#[derive(Default)]
-struct Scroll {
-    time: u32,
-    moved: bool,
-
-    /// The distance in surface-local logical pixels.
-    value: f64,
-    steps: i32,
-    stop: bool,
-    inverted: bool,
-}
-
-#[derive(Default)]
-struct Keys {
-    focused: bool,
-
-    /// Whether the server has had `keys` since the window gained focus.
-    sent: bool,
-
-    /// The evdev codes of the keys held down.
-    held: Vec<u32>,
-    locked: u32,
-}
-
-impl Frames {
-    fn find(&self, params: &ZwpLinuxBufferParamsV1) -> Option<u32> {
-        self.buffers
-            .iter()
-            .find(|(_, imported)| &imported.params == params)
-            .map(|(&id, _)| id)
-    }
-
-    fn forget(&mut self, id: u32) {
-        if let Some(imported) = self.buffers.remove(&id) {
-            imported.destroy();
-        }
-    }
-
-    fn is_pending(&self, id: u32) -> bool {
-        self.pending
-            .as_ref()
-            .is_some_and(|pending| pending.id == id)
-    }
-}
-
-impl Pointer {
-    fn new(shape_manager: Option<WpCursorShapeManagerV1>) -> Pointer {
-        Pointer {
-            shape_manager,
-            pointer: None,
-            shape_device: None,
-            enter_serial: None,
-            time: 0,
-            cursor: Some(Shape::Default),
-            scroll: [Scroll::default(), Scroll::default()],
-            scroll_source: 0,
-        }
-    }
-
-    fn seat_has_pointer(&mut self, has_pointer: bool, seat: &WlSeat, qh: &QueueHandle<Viewer>) {
-        if has_pointer && self.pointer.is_none() {
-            let pointer = seat.get_pointer(qh, ());
-            self.shape_device = self
-                .shape_manager
-                .as_ref()
-                .map(|manager| manager.get_pointer(&pointer, qh, ()));
-            self.pointer = Some(pointer);
-        } else if !has_pointer && let Some(pointer) = self.pointer.take() {
-            if let Some(device) = self.shape_device.take() {
-                device.destroy();
-            }
-            pointer.release();
-        }
-    }
-
-    fn apply_cursor(&self) {
-        let (Some(pointer), Some(serial)) = (&self.pointer, self.enter_serial) else {
-            return;
-        };
-        match (self.cursor, &self.shape_device) {
-            (None, _) => pointer.set_cursor(serial, None, 0, 0),
-            (Some(shape), Some(device)) => device.set_shape(serial, shape),
-            (Some(_), None) => {}
-        }
-    }
-
-    fn scroll_event(&mut self, event: wl_pointer::Event) {
-        match event {
-            wl_pointer::Event::Axis { time, axis, value } => {
-                if let Some(scroll) = self.axis(axis) {
-                    scroll.time = time;
-                    scroll.moved = true;
-                    scroll.value += value;
-                }
-            }
-            wl_pointer::Event::AxisSource {
-                axis_source: WEnum::Value(source),
-            } => self.scroll_source = source as u32,
-            wl_pointer::Event::AxisStop { time, axis } => {
-                if let Some(scroll) = self.axis(axis) {
-                    scroll.time = time;
-                    scroll.moved = true;
-                    scroll.stop = true;
-                }
-            }
-            wl_pointer::Event::AxisDiscrete { axis, discrete } => {
-                if let Some(scroll) = self.axis(axis) {
-                    scroll.steps += discrete * 120;
-                }
-            }
-            wl_pointer::Event::AxisValue120 { axis, value120 } => {
-                if let Some(scroll) = self.axis(axis) {
-                    scroll.steps += value120;
-                }
-            }
-            wl_pointer::Event::AxisRelativeDirection { axis, direction } => {
-                if let Some(scroll) = self.axis(axis) {
-                    scroll.inverted =
-                        direction == WEnum::Value(wl_pointer::AxisRelativeDirection::Inverted);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn axis(&mut self, axis: WEnum<wl_pointer::Axis>) -> Option<&mut Scroll> {
-        match axis {
-            WEnum::Value(wl_pointer::Axis::VerticalScroll) => Some(&mut self.scroll[0]),
-            WEnum::Value(wl_pointer::Axis::HorizontalScroll) => Some(&mut self.scroll[1]),
-            _ => None,
-        }
-    }
-
-    /// Take the scroll of the pointer frame that just ended, with distances
-    /// multiplied by `scale`, the frame pixels per logical pixel.
-    fn take_scroll(&mut self, scale: (f64, f64)) -> Vec<ViewerMessage> {
-        let source = std::mem::take(&mut self.scroll_source);
-        let mut messages = Vec::new();
-        for axis in 0..2 {
-            let scroll = std::mem::take(&mut self.scroll[axis]);
-            if !scroll.moved {
-                continue;
-            }
-            let factor = if axis == 0 { scale.1 } else { scale.0 };
-            messages.push(ViewerMessage::Scroll(wire::Scroll {
-                pane: 0,
-                time: scroll.time,
-                source,
-                axis: axis as u32,
-                amount: scroll.value * factor,
-                steps: scroll.steps,
-                stop: scroll.stop,
-                inverted: scroll.inverted,
-            }));
-        }
-        messages
-    }
-}
-
 impl Viewer {
-    fn open(
-        globals: &GlobalList,
-        qh: QueueHandle<Viewer>,
-        loop_handle: LoopHandle<'static, Viewer>,
-        class: String,
-        server: UnixStream,
-    ) -> Viewer {
-        let compositor =
-            CompositorState::bind(globals, &qh).unwrap_or_else(|_| missing("wl_compositor"));
-        let xdg_shell = XdgShell::bind(globals, &qh).unwrap_or_else(|_| missing("xdg_wm_base"));
-        let viewporter: WpViewporter = globals
-            .bind(&qh, 1..=1, ())
-            .unwrap_or_else(|_| missing("wp_viewporter"));
-        let seat: WlSeat = globals
-            .bind(&qh, 1..=9, ())
-            .unwrap_or_else(|_| missing("wl_seat"));
-        let clipboard = Clipboard::bind(globals, &qh, &seat);
-        let dmabuf_state = DmabufState::new(globals, &qh);
-        let fractional_scale: Option<WpFractionalScaleManagerV1> =
-            globals.bind(&qh, 1..=1, ()).ok();
-        let shape_manager: Option<WpCursorShapeManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
-        let inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1> =
-            globals.bind(&qh, 1..=1, ()).ok();
-
-        let subcompositor =
-            SubcompositorState::bind(compositor.wl_compositor().clone(), globals, &qh)
-                .unwrap_or_else(|_| missing("wl_subcompositor"));
-
-        let surface = compositor.create_surface(&qh);
-        let window_viewport = viewporter.get_viewport(&surface, &qh, ());
-        let _fractional_scale = fractional_scale
-            .as_ref()
-            .map(|manager| manager.get_fractional_scale(&surface, &qh, ()));
-
-        let (subsurface, frame_surface) = subcompositor.create_subsurface(surface.clone(), &qh);
-        let frame_viewport = viewporter.get_viewport(&frame_surface, &qh, ());
-        let _feedback = dmabuf_state
-            .get_surface_feedback(&frame_surface, &qh)
-            .unwrap_or_else(|_| missing("linux-dmabuf version 4"));
-
-        // an empty input region passes the pointer through to
-        // the window, so positions are always window-local
-        let region = compositor.wl_compositor().create_region(&qh, ());
-        frame_surface.set_input_region(Some(&region));
-        region.destroy();
-
-        let window = xdg_shell.create_window(surface, WindowDecorations::None, &qh);
-        window.set_title("decade");
-        window.set_app_id(class);
-        window.commit();
-
-        Viewer {
-            registry_state: RegistryState::new(globals),
-            output_state: OutputState::new(globals, &qh),
-            dmabuf_state,
-            background: background(globals, &qh),
-            qh,
-            loop_handle,
-            window,
-            window_viewport,
-            subsurface,
-            frame_surface,
-            frame_viewport,
-            server,
-            decoder: Decoder::new(),
-            outbox: Outbox::new(),
-            size: DEFAULT_SIZE,
-            scale: SCALE,
-            fractional: fractional_scale.is_some(),
-            configured: false,
-            formats: None,
-            sent: None,
-            welcomed: false,
-            repeat: None,
-            frames: Frames::default(),
-            seat,
-            pointer: Pointer::new(shape_manager),
-            keyboard: None,
-            keys: Keys::default(),
-            clipboard,
-            inhibit_manager,
-            inhibitor: None,
-            hyprland: Hyprland::find(),
-            exit: None,
+    fn frame(&mut self, ui: &mut Ui) {
+        if !self.started {
+            self.started = true;
+            ui.inhibit_shortcuts(true);
+            ui.set_pane_modifier(Modifier::Logo);
         }
-    }
-
-    fn send(&mut self, message: ViewerMessage) {
-        if let Err(error) = self.outbox.push_viewer_message(message) {
-            eprintln!("decade: a message to the server did not encode: {error}");
-            self.exit = Some(1);
-        }
-    }
-
-    fn input(&mut self, message: ViewerMessage) {
+        let injected = self.take_inbox(ui);
+        self.sync_mirror();
+        self.show_panes();
+        let mut actions = Vec::new();
         if self.welcomed {
-            self.send(message);
+            actions = self.route(ui, injected);
         }
-    }
-
-    fn hello(&mut self) {
-        if self.sent.is_some() || !self.configured {
-            return;
+        actions.extend(input::declare(ui));
+        for action in actions {
+            self.act(ui, action);
         }
-        let Some(formats) = self.formats.clone() else {
-            return;
+        let spec = Spec {
+            id: ui.id("decade.window"),
+            width: Length::Fill(1),
+            height: Length::Fill(1),
+            ..Spec::default()
         };
-        let (width, height) = self.size;
-        self.send(ViewerMessage::Hello {
-            version: wire::VERSION,
-            transport: wire::LOCAL,
-            width,
-            height,
-            scale: self.scale,
-        });
-        self.send(ViewerMessage::Formats { formats });
-        self.sent = Some((width, height, self.scale));
-    }
-
-    fn sync_size(&mut self) {
-        let now = (self.size.0, self.size.1, self.scale);
-        if self.welcomed && self.sent != Some(now) {
-            self.send(ViewerMessage::Resize {
-                width: now.0,
-                height: now.1,
-                scale: now.2,
-            });
-            self.sent = Some(now);
+        let root = ui.group(spec, |ui| self.build(ui)).rect;
+        self.send_layout();
+        self.focus_client(ui);
+        self.send_window(ui, root);
+        if self.welcomed {
+            self.send_ready();
+            self.clipboard.watch_host(ui, &self.link);
+        }
+        if self.exit.is_some() {
+            ui.close();
         }
     }
 
-    fn server_readable(&mut self) {
-        match self.decoder.receive(&self.server) {
-            Ok(true) => {}
-            Ok(false) => {
-                eprintln!("decade: the server closed the connection");
-                self.exit = Some(1);
-                return;
-            }
-            Err(error) => {
-                eprintln!("decade: reading from the server failed: {error}");
-                self.exit = Some(1);
-                return;
-            }
-        }
-        while self.exit.is_none() {
-            match self.decoder.next_server_message() {
-                Ok(Some(message)) => self.handle(message),
-                Ok(None) => break,
-                Err(error) => {
-                    eprintln!("decade: the server sent a bad message: {error}");
-                    self.send(ViewerMessage::Error {
-                        message: error.to_string(),
-                    });
-                    self.exit = Some(1);
+    /// Handles what the threads sent, and returns the events the script played.
+    fn take_inbox(&mut self, ui: &mut Ui) -> Vec<Event> {
+        let mut injected = Vec::new();
+        while let Ok(item) = self.inbox.try_recv() {
+            match item {
+                Inbox::Server(message) => self.handle(ui, message),
+                Inbox::Closed(reason) => {
+                    eprintln!("decade: {reason}");
+                    self.exit.get_or_insert(1);
+                }
+                Inbox::Alone(alone) => ui.inhibit_shortcuts(alone),
+                Inbox::Script(event) => injected.push(event),
+                Inbox::ScriptDone => {
+                    self.exit.get_or_insert(0);
                 }
             }
         }
+        injected
     }
 
-    fn handle(&mut self, message: ServerMessage) {
+    fn handle(&mut self, ui: &mut Ui, message: ServerMessage) {
+        // a `tab` the server sent before it handled the viewer's newest
+        // `layout` would undo the person's change
+        if let ServerMessage::Tab(tab) = &message
+            && tab.seen < self.serials.get(&tab.id).copied().unwrap_or(0)
+        {
+            return;
+        }
+        let Some(message) = self.chrome.apply(message, ui.now_ms()) else {
+            if self.chrome.showing != 0
+                && let Some((script, inbox, waker)) = self.script.take()
+            {
+                script.play(inbox, waker);
+            }
+            return;
+        };
         match message {
-            ServerMessage::Error { message, .. } => {
+            ServerMessage::Welcome { version } if version < wire::VERSION => {
+                let message =
+                    format!("the server speaks version {version}, and this viewer needs 2");
+                self.link.send(ViewerMessage::Error {
+                    message: message.clone(),
+                });
+                eprintln!("decade: {message}");
+                self.exit.get_or_insert(1);
+            }
+            ServerMessage::Welcome { .. } => self.welcomed = true,
+            ServerMessage::Error { message } => {
                 eprintln!("decade: the server reported an error: {message}");
-                self.exit = Some(1);
+                self.exit.get_or_insert(1);
             }
             ServerMessage::Close { message } => {
                 eprintln!("decade: {message}");
-                self.exit = Some(0);
-            }
-            ServerMessage::Listing { .. } => {}
-            ServerMessage::Welcome { .. } => {
-                self.welcomed = true;
-                self.sync_size();
-                self.send_keys();
-                self.send_repeat();
-                self.send_selections();
+                self.exit.get_or_insert(0);
             }
             ServerMessage::Buffer {
+                pane,
                 id,
                 width,
                 height,
                 format,
                 modifier,
                 planes,
-                ..
-            } => self.import(id, width, height, format, modifier, &planes),
-            ServerMessage::Forget { id, .. } => self.frames.forget(id),
-            ServerMessage::Frame { id, fence, .. } => self.frame(id, fence),
-            ServerMessage::CursorShape { shape: name } => self.set_cursor(Some(shape(&name))),
+            } => {
+                if !self.formats.contains(&(format, modifier)) {
+                    self.link.send(ViewerMessage::BufferFailed { pane, id });
+                    return;
+                }
+                let buffer = Buffer {
+                    width,
+                    height,
+                    format,
+                    modifier,
+                    planes,
+                };
+                self.panes
+                    .entry(pane)
+                    .or_default()
+                    .buffers
+                    .insert(id, buffer);
+            }
+            ServerMessage::Forget { pane, id } => {
+                if let Some(view) = self.panes.get_mut(&pane) {
+                    view.buffers.remove(&id);
+                }
+            }
+            ServerMessage::Frame { pane, id, .. } => {
+                (self.panes.entry(pane).or_default()).present(pane, id, &self.link);
+            }
+            ServerMessage::CursorShape { shape } => {
+                self.set_cursor(Some(Cursor::from_name(&shape).unwrap_or(Cursor::Default)));
+            }
             ServerMessage::CursorHidden => self.set_cursor(None),
             ServerMessage::Offer {
                 selection,
                 serial,
                 mimes,
-            } => self.server_offer(selection, serial, mimes),
-            ServerMessage::Cleared { selection, serial } => self.server_cleared(selection, serial),
+            } => (self.clipboard).server_offer(ui, &self.link, selection, serial, mimes),
+            ServerMessage::Cleared { selection, serial } => {
+                self.clipboard.server_cleared(selection, serial);
+            }
             ServerMessage::Request {
                 selection,
-                serial,
                 mime,
                 fd,
-            } => self.server_request(selection, serial, mime, fd),
+                ..
+            } => self.clipboard.server_request(ui, selection, &mime, fd),
             _ => {}
         }
     }
 
-    fn import(
-        &mut self,
-        id: u32,
-        width: u32,
-        height: u32,
-        format: u32,
-        modifier: u64,
-        planes: &[Plane],
-    ) {
-        let Ok(params) = self.dmabuf_state.create_params(&self.qh) else {
-            self.send(ViewerMessage::BufferFailed { pane: 0, id });
-            return;
-        };
-        for (index, plane) in planes.iter().enumerate() {
-            params.add(
-                plane.fd.as_fd(),
-                index as u32,
-                plane.offset,
-                plane.stride,
-                modifier,
-            );
-        }
-        let params = params.create(
-            width as i32,
-            height as i32,
-            format,
-            zwp_linux_buffer_params_v1::Flags::empty(),
-        );
-        let imported = Imported {
-            buffer: None,
-            params,
-            width,
-            height,
-        };
-        if let Some(old) = self.frames.buffers.insert(id, imported) {
-            old.destroy();
+    fn set_cursor(&mut self, cursor: Option<Cursor>) {
+        let pane = self.panes.get_mut(&self.input.pointer);
+        if let Some(surface) = pane.and_then(|view| view.surface.as_mut()) {
+            surface.set_cursor(cursor);
         }
     }
 
-    fn frame(&mut self, id: u32, fence: Option<OwnedFd>) {
-        if !self.frames.buffers.contains_key(&id) {
-            self.send(ViewerMessage::Release {
-                pane: 0,
-                id,
-                fence: None,
-            });
+    /// Builds the shown tab's tree again when the server's `tab` for it changed.
+    fn sync_mirror(&mut self) {
+        let Some(tab) = self.chrome.tab() else {
+            self.mirror = None;
+            return;
+        };
+        if self
+            .mirror
+            .as_ref()
+            .is_some_and(|mirror| mirror.source == *tab)
+        {
             return;
         }
-        if let Some(old) = self.take_pending() {
-            self.send(ViewerMessage::Release {
-                pane: 0,
-                id: old,
-                fence: None,
-            });
-        }
-        let fence = fence.and_then(|fence| self.watch(id, fence));
-        self.frames.pending = Some(Pending { id, fence });
-        self.show_pending();
+        let area = match (&self.mirror, self.cells) {
+            (Some(mirror), _) => mirror.tree.area,
+            (None, Some((.., columns, rows))) => CellRect {
+                column: 0,
+                row: 0,
+                columns,
+                rows,
+            },
+            (None, None) => CellRect::EMPTY,
+        };
+        self.mirror = Mirror::new(tab, area);
     }
 
-    fn watch(&self, id: u32, fence: OwnedFd) -> Option<RegistrationToken> {
-        let source = Generic::new(fence, Interest::READ, Mode::OneShot);
-        let inserted = self
-            .loop_handle
-            .insert_source(source, move |_, _, viewer: &mut Viewer| {
-                viewer.signalled(id);
-                Ok(PostAction::Remove)
-            });
-        match inserted {
-            Ok(token) => Some(token),
-            Err(error) => {
-                eprintln!("decade: a frame's fence could not be watched: {error}");
-                None
+    /// Gives each visible pane a una surface, and drops the surfaces of the others.
+    fn show_panes(&mut self) {
+        let shown: Vec<u32> = (self.mirror.iter())
+            .flat_map(|mirror| mirror.tree.visible())
+            .map(|pane| pane.id as u32)
+            .collect();
+        for (id, view) in &mut self.panes {
+            if !shown.contains(id) {
+                view.surface = None;
+                view.place = None;
             }
         }
-    }
-
-    fn signalled(&mut self, id: u32) {
-        if let Some(pending) = &mut self.frames.pending
-            && pending.id == id
-        {
-            pending.fence = None;
-            self.show_pending();
-        }
-    }
-
-    /// Drop the pending frame, returning its buffer's id.
-    fn take_pending(&mut self) -> Option<u32> {
-        let pending = self.frames.pending.take()?;
-        if let Some(token) = pending.fence {
-            self.loop_handle.remove(token);
-        }
-        Some(pending.id)
-    }
-
-    fn show_pending(&mut self) {
-        let Some(Pending { id, fence: None }) = self.frames.pending else {
-            return;
-        };
-        let Some(imported) = self.frames.buffers.get(&id) else {
-            return;
-        };
-        let Some(buffer) = &imported.buffer else {
-            return;
-        };
-        self.frame_surface.attach(Some(buffer), 0, 0);
-        self.frame_surface
-            .damage_buffer(0, 0, imported.width as i32, imported.height as i32);
-        self.frame_surface
-            .frame(&self.qh, self.frame_surface.clone());
-        self.frames.shown = Some((imported.width, imported.height));
-        self.frames.pending = None;
-        self.place();
-    }
-
-    /// Place the frame in the window and commit both surfaces.
-    fn place(&self) {
-        let fit = self.fit();
-        self.frame_viewport
-            .set_destination(fit.width as i32, fit.height as i32);
-        self.subsurface.set_position(fit.x, fit.y);
-        self.frame_surface.commit();
-        self.window.wl_surface().commit();
-    }
-
-    fn fit(&self) -> Fit {
-        let physical = |logical: u32| {
-            ((logical as u64 * self.scale as u64 + SCALE as u64 / 2) / SCALE as u64) as u32
-        };
-        let physical = (physical(self.size.0), physical(self.size.1));
-        Fit::new(self.frames.shown.unwrap_or(physical), self.size, physical)
-    }
-
-    fn set_cursor(&mut self, cursor: Option<Shape>) {
-        self.pointer.cursor = cursor;
-        self.pointer.apply_cursor();
-    }
-
-    fn send_keys(&mut self) {
-        if !self.welcomed || !self.keys.focused || self.keys.sent {
-            return;
-        }
-        self.keys.sent = true;
-        self.send(ViewerMessage::Keys {
-            locked: self.keys.locked,
-            keycodes: self.keys.held.clone(),
-        });
-    }
-
-    fn send_repeat(&mut self) {
-        if let (true, Some((rate, delay))) = (self.welcomed, self.repeat) {
-            self.send(ViewerMessage::Repeat { rate, delay });
-        }
-    }
-
-    fn inhibit_shortcuts(&mut self, inhibit: bool) {
-        if !inhibit {
-            if let Some(inhibitor) = self.inhibitor.take() {
-                inhibitor.destroy();
+        for id in shown {
+            let view = self.panes.entry(id).or_default();
+            if view.surface.is_none() {
+                view.surface = Some(Surface::new());
+                view.size = (0, 0);
             }
-        } else if self.inhibitor.is_none()
-            && let Some(manager) = &self.inhibit_manager
-        {
-            let surface = self.window.wl_surface();
-            self.inhibitor = Some(manager.inhibit_shortcuts(surface, &self.seat, &self.qh, ()));
         }
+        (self.panes).retain(|_, view| view.surface.is_some() || !view.buffers.is_empty());
     }
 
-    fn recount_alone(&mut self) {
-        if let Some(alone) = self.hyprland.as_ref().and_then(Hyprland::alone) {
-            self.inhibit_shortcuts(alone);
-        }
-    }
-
-    fn watch_hyprland(&mut self, event_loop: &EventLoop<Viewer>) {
-        let Some(hyprland) = &self.hyprland else {
-            return;
+    /// Routes the window's events and the script's, and returns the actions of chords una did not see.
+    fn route(&mut self, ui: &Ui, injected: Vec<Event>) -> Vec<Action> {
+        let places: Vec<(u32, Place)> = (self.panes.iter())
+            .filter_map(|(&id, view)| Some((id, view.place?)))
+            .collect();
+        let context = Context {
+            places: &places,
+            time: ui.now_ms() as u32,
+            una_takes_press: ui.mods().logo || ui.overlay_open(),
+            side_buttons: self.chrome.side_buttons,
         };
-        let stream = match hyprland.events() {
-            Ok(stream) => stream,
-            Err(error) => {
-                eprintln!("decade: Hyprland's event socket did not open: {error}");
+        let events = (ui.events().iter().map(|event| (event, false)))
+            .chain(injected.iter().map(|event| (event, true)));
+        let mut actions = Vec::new();
+        for (event, injected) in events {
+            let routed = self.input.route(event, injected, &context, &self.link);
+            actions.extend(routed.action);
+            if let Some(pane) = routed.entered
+                && self.chrome.follow_pointer
+                && let Some(mirror) = &mut self.mirror
+            {
+                mirror.tree.focused = pane as usize;
+            }
+        }
+        actions
+    }
+
+    fn act(&mut self, ui: &mut Ui, action: Action) {
+        let focused = self
+            .mirror
+            .as_ref()
+            .map(|mirror| mirror.tree.focused as u32);
+        let pane = focused.unwrap_or(0);
+        if focused.is_none() && matches!(action, Action::NewPane | Action::NewPaneTab) {
+            return;
+        }
+        let message = match action {
+            Action::NewPane => ViewerMessage::NewPane { pane },
+            Action::NewPaneTab => ViewerMessage::NewPaneTab { pane },
+            Action::NewTab => ViewerMessage::NewTab {
+                workspace: self.chrome.showing,
+            },
+            Action::StepTab(forward) => match self.chrome.tab_after(forward) {
+                Some(tab) => ViewerMessage::ShowTab { tab },
+                None => return,
+            },
+            Action::Sidebar => ViewerMessage::Sidebar {
+                open: !self.chrome.sidebar,
+            },
+            Action::NextNeeding => match self.chrome.next_needing() {
+                Some(workspace) => ViewerMessage::ShowWorkspace { workspace },
+                None => return,
+            },
+            Action::Clipboard(chord) => ViewerMessage::Chord { chord },
+            Action::Palette => {
+                ui.open_palette();
+                return;
+            }
+            Action::Focus(_)
+            | Action::Move(_)
+            | Action::Resize(_)
+            | Action::Zoom
+            | Action::StepPaneTab(_) => {
+                if let Some(mirror) = &mut self.mirror {
+                    change_tree(&mut mirror.tree, action);
+                }
                 return;
             }
         };
-        let mut lines = Lines::default();
-        let inserted = event_loop.handle().insert_source(
-            Generic::new(stream, Interest::READ, Mode::Level),
-            move |_, stream, viewer: &mut Viewer| {
-                let mut recount = false;
-                let open = lines.read(&**stream, |line| recount |= hypr::wants_recount(line));
-                if recount {
-                    viewer.recount_alone();
-                }
-                Ok(if open {
-                    PostAction::Continue
-                } else {
-                    PostAction::Remove
-                })
-            },
-        );
-        if inserted.is_ok() {
-            self.recount_alone();
+        self.link.send(message);
+    }
+
+    fn build(&mut self, ui: &mut Ui) {
+        for view in self.panes.values_mut() {
+            view.place = None;
         }
-    }
-
-    /// Move the host's pointer to `x`, `y` in the frame, while the pointer
-    /// is in the window: lock the pointer with the place as its position
-    /// hint, and end the lock once the host has locked it.
-    fn pointer_event(&mut self, event: wl_pointer::Event) {
-        match event {
-            wl_pointer::Event::Enter {
-                serial,
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                self.pointer.enter_serial = Some(serial);
-                self.pointer.apply_cursor();
-                let (x, y) = self.fit().to_frame(surface_x, surface_y);
-                let time = self.pointer.time;
-                self.input(ViewerMessage::Pointer {
-                    time,
-                    pane: 0,
-                    x,
-                    y,
-                });
-            }
-            wl_pointer::Event::Leave { .. } => {
-                self.pointer.enter_serial = None;
-                self.input(ViewerMessage::PointerLeft);
-            }
-            wl_pointer::Event::Motion {
-                time,
-                surface_x,
-                surface_y,
-            } => {
-                self.pointer.time = time;
-                let (x, y) = self.fit().to_frame(surface_x, surface_y);
-                self.input(ViewerMessage::Pointer {
-                    time,
-                    pane: 0,
-                    x,
-                    y,
-                });
-            }
-            wl_pointer::Event::Button {
-                serial,
-                time,
-                button,
-                state,
-            } => {
-                self.pointer.time = time;
-                self.input_serial(serial);
-                let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
-                self.input(ViewerMessage::Button {
-                    pane: 0,
-                    time,
-                    button,
-                    pressed,
-                });
-            }
-            wl_pointer::Event::Frame => {
-                for message in self.pointer.take_scroll(self.fit().scale()) {
-                    self.input(message);
-                }
-            }
-            event => self.pointer.scroll_event(event),
-        }
-    }
-
-    fn keyboard_event(&mut self, event: wl_keyboard::Event) {
-        match event {
-            wl_keyboard::Event::Enter { serial, keys, .. } => {
-                self.keyboard_entered(serial);
-                self.keys.focused = true;
-                self.keys.sent = false;
-                self.keys.held = keys
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|&key| u32::from_ne_bytes(key))
-                    .collect();
-            }
-            wl_keyboard::Event::Leave { .. } => {
-                if self.keys.sent {
-                    self.input(ViewerMessage::KeysReleased);
-                }
-                self.keys = Keys {
-                    locked: self.keys.locked,
-                    ..Keys::default()
-                };
-            }
-            wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                self.repeat = Some((rate.max(0) as u32, delay.max(0) as u32));
-                self.send_repeat();
-            }
-            wl_keyboard::Event::Modifiers { mods_locked, .. } => {
-                self.keys.locked = 0;
-                if mods_locked & XKB_CAPS_LOCK != 0 {
-                    self.keys.locked |= wire::CAPS_LOCK;
-                }
-                if mods_locked & XKB_NUM_LOCK != 0 {
-                    self.keys.locked |= wire::NUM_LOCK;
-                }
-                self.send_keys();
-            }
-            wl_keyboard::Event::Key {
-                serial,
-                time,
-                key,
-                state,
-            } => {
-                self.input_serial(serial);
-                self.send_keys();
-                let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
-                if pressed {
-                    self.keys.held.push(key);
-                } else {
-                    self.keys.held.retain(|&held| held != key);
-                }
-                self.input(ViewerMessage::Key {
-                    time,
-                    keycode: key,
-                    pressed,
-                });
-            }
-            _ => {}
-        }
-    }
-}
-
-impl CompositorHandler for Viewer {
-    fn scale_factor_changed(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        factor: i32,
-    ) {
-        if !self.fractional {
-            self.scale = factor.max(1) as u32 * SCALE;
-            self.sync_size();
-        }
-    }
-
-    fn transform_changed(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: wl_output::Transform,
-    ) {
-    }
-
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: u32) {
-        self.send(ViewerMessage::Ready { pane: 0 });
-    }
-
-    fn surface_enter(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: &wl_output::WlOutput,
-    ) {
-    }
-
-    fn surface_leave(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &WlSurface,
-        _: &wl_output::WlOutput,
-    ) {
-    }
-}
-
-impl WindowHandler for Viewer {
-    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
-        self.exit = Some(0);
-    }
-
-    fn configure(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        window: &Window,
-        configure: WindowConfigure,
-        _: u32,
-    ) {
-        if let (Some(width), Some(height)) = configure.new_size {
-            self.size = (width.get(), height.get());
-        }
-        if !self.configured {
-            window.attach(Some(&self.background), 0, 0);
-            self.configured = true;
-        }
-        self.window_viewport
-            .set_destination(self.size.0 as i32, self.size.1 as i32);
-        self.place();
-        self.hello();
-        self.sync_size();
-    }
-}
-
-impl DmabufHandler for Viewer {
-    fn dmabuf_state(&mut self) -> &mut DmabufState {
-        &mut self.dmabuf_state
-    }
-
-    fn dmabuf_feedback(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        _: &ZwpLinuxDmabufFeedbackV1,
-        feedback: DmabufFeedback,
-    ) {
-        let table = feedback.format_table();
-        let mut indices: Vec<u16> = feedback
-            .tranches()
-            .iter()
-            .flat_map(|tranche| tranche.formats.iter().copied())
-            .collect();
-        indices.sort_unstable();
-        indices.dedup();
-        let formats: Vec<Format> = indices
-            .iter()
-            .filter_map(|&index| table.get(index as usize))
-            .map(|entry| Format {
-                format: entry.format,
-                modifier: entry.modifier,
-            })
-            .collect();
-        if self.formats.as_ref() == Some(&formats) {
-            return;
-        }
-        self.formats = Some(formats.clone());
-        if self.sent.is_some() {
-            self.send(ViewerMessage::Formats { formats });
-        } else {
-            self.hello();
-        }
-    }
-
-    fn created(
-        &mut self,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-        params: &ZwpLinuxBufferParamsV1,
-        buffer: WlBuffer,
-    ) {
-        let Some(id) = self.frames.find(params) else {
-            buffer.destroy();
+        let Some(mirror) = &mut self.mirror else {
             return;
         };
-        if let Some(imported) = self.frames.buffers.get_mut(&id) {
-            imported.buffer = Some(buffer);
-        }
-        if self.frames.is_pending(id) {
-            self.show_pending();
+        let panes = &mut self.panes;
+        let signal = ui.panes(&mut mirror.tree, |ui, pane, part| {
+            if !matches!(part, PanePart::Content) {
+                return;
+            }
+            let Some(view) = panes.get_mut(&(pane.id as u32)) else {
+                return;
+            };
+            let Some(surface) = &mut view.surface else {
+                return;
+            };
+            let shown = ui.surface(surface);
+            let (width, height) = shown.size;
+            let zoom = panes::zoom(view.size, shown.size);
+            surface.view(0.0, 0.0, width as f64 / zoom, height as f64 / zoom);
+
+            // the viewer reads keys raw from `Ui::events`, and taking
+            // them here keeps a plain key from running a una command
+            ui.take_keys(shown.signal.id);
+            view.place = Some(Place {
+                rect: shown.signal.rect,
+                zoom,
+                id: shown.signal.id,
+                focused: shown.signal.focused,
+            });
+        });
+        if let Some(pane) = signal.close {
+            let pane = pane as u32;
+            self.link.send(ViewerMessage::ClosePane { pane });
         }
     }
 
-    fn failed(&mut self, _: &Connection, _: &QueueHandle<Self>, params: &ZwpLinuxBufferParamsV1) {
-        let Some(id) = self.frames.find(params) else {
+    /// Sends the tree when the person changed it.
+    fn send_layout(&mut self) {
+        let Some(mirror) = &mut self.mirror else {
             return;
         };
-        self.frames.forget(id);
-        self.send(ViewerMessage::BufferFailed { pane: 0, id });
-        if self.frames.is_pending(id) {
-            self.take_pending();
-            self.send(ViewerMessage::Ready { pane: 0 });
-        }
+        let Some(mut layout) = mirror.changed() else {
+            return;
+        };
+        self.serial += 1;
+        layout.serial = self.serial;
+        self.serials.insert(layout.tab, self.serial);
+        self.link.send(ViewerMessage::Layout(layout));
     }
 
-    fn released(&mut self, _: &Connection, _: &QueueHandle<Self>, buffer: &WlBuffer) {
-        let released = self
-            .frames
-            .buffers
-            .iter()
-            .find(|(_, imported)| imported.buffer.as_ref() == Some(buffer))
-            .map(|(&id, _)| id);
-        if let Some(id) = released {
-            self.send(ViewerMessage::Release {
-                pane: 0,
-                id,
-                fence: None,
+    /// Gives keyboard focus back to the focused pane's content when no una widget wants it.
+    fn focus_client(&mut self, ui: &mut Ui) {
+        let focused = (self.mirror.as_ref())
+            .and_then(|mirror| self.panes.get(&(mirror.tree.focused as u32)))
+            .and_then(|view| view.place);
+        let free = !ui.overlay_open() && !ui.typing();
+        self.input.to_client = match focused {
+            Some(place) if free => {
+                if !place.focused {
+                    ui.focus(place.id);
+                }
+                true
+            }
+            Some(place) => place.focused,
+            None => false,
+        };
+    }
+
+    /// Sends `hello`, `cells` and `formats`, and then `resize` and `cells` as the window changes.
+    fn send_window(&mut self, ui: &Ui, root: Rect) {
+        let cell = ui.text_size(" ", Face::Chrome);
+        if root.width <= 0 || root.height <= 0 || cell.width <= 0 || cell.height <= 0 {
+            return;
+        }
+        let scale = ui.scale();
+        let logical =
+            |px: i32| ((px as u64 * wire::SCALE as u64 + scale as u64 / 2) / scale as u64) as u32;
+        let window = (logical(root.width), logical(root.height), scale);
+        let first = self.window.is_none();
+        if first {
+            self.link.send(ViewerMessage::Hello {
+                version: wire::VERSION,
+                transport: wire::LOCAL,
+                width: window.0,
+                height: window.1,
+                scale,
+            });
+            self.window = Some(window);
+        } else if self.welcomed && self.window != Some(window) {
+            self.link.send(ViewerMessage::Resize {
+                width: window.0,
+                height: window.1,
+                scale,
+            });
+            self.window = Some(window);
+        }
+        let (columns, rows) = match &self.mirror {
+            Some(mirror) => (mirror.tree.area.columns, mirror.tree.area.rows),
+            None => (
+                (root.width / cell.width) as u32,
+                (root.height / cell.height) as u32,
+            ),
+        };
+        let cells = (cell.width as u32, cell.height as u32, columns, rows);
+        if self.cells != Some(cells) {
+            self.cells = Some(cells);
+            self.link.send(ViewerMessage::Cells {
+                width: cells.0,
+                height: cells.1,
+                columns,
+                rows,
             });
         }
-    }
-}
-
-impl OutputHandler for Viewer {
-    fn output_state(&mut self) -> &mut OutputState {
-        &mut self.output_state
-    }
-
-    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
-
-    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
-
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
-}
-
-impl ProvidesRegistryState for Viewer {
-    fn registry(&mut self) -> &mut RegistryState {
-        &mut self.registry_state
-    }
-
-    registry_handlers![OutputState];
-}
-
-impl Dispatch<WlSeat, ()> for Viewer {
-    fn event(
-        viewer: &mut Self,
-        seat: &WlSeat,
-        event: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(capabilities),
-        } = event
-        else {
-            return;
-        };
-        let has_pointer = capabilities.contains(wl_seat::Capability::Pointer);
-        viewer.pointer.seat_has_pointer(has_pointer, seat, qh);
-        let has_keyboard = capabilities.contains(wl_seat::Capability::Keyboard);
-        if has_keyboard && viewer.keyboard.is_none() {
-            viewer.keyboard = Some(seat.get_keyboard(qh, ()));
-        } else if !has_keyboard && let Some(keyboard) = viewer.keyboard.take() {
-            keyboard.release();
+        if first {
+            let formats = (self.formats.iter())
+                .map(|&(format, modifier)| wire::Format { format, modifier })
+                .collect();
+            self.link.send(ViewerMessage::Formats { formats });
         }
     }
-}
 
-impl Dispatch<WlPointer, ()> for Viewer {
-    fn event(
-        viewer: &mut Self,
-        _: &WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        viewer.pointer_event(event);
-    }
-}
-
-impl Dispatch<WlKeyboard, ()> for Viewer {
-    fn event(
-        viewer: &mut Self,
-        _: &WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        viewer.keyboard_event(event);
-    }
-}
-
-impl Dispatch<WpFractionalScaleV1, ()> for Viewer {
-    fn event(
-        viewer: &mut Self,
-        _: &WpFractionalScaleV1,
-        event: wp_fractional_scale_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
-            viewer.scale = scale;
-            viewer.sync_size();
-        }
-    }
-}
-
-macro_rules! no_events {
-    ($($interface:ty),* $(,)?) => {
-        $(
-            impl Dispatch<$interface, ()> for Viewer {
-                fn event(
-                    _: &mut Self,
-                    _: &$interface,
-                    _: <$interface as Proxy>::Event,
-                    _: &(),
-                    _: &Connection,
-                    _: &QueueHandle<Self>,
-                ) {
-                }
+    // una gives an app-drawn pane no frame callback of its own, so each
+    // build stands in for one
+    fn send_ready(&self) {
+        for (&pane, view) in &self.panes {
+            if view.surface.is_some() {
+                self.link.send(ViewerMessage::Ready { pane });
             }
-        )*
-    };
+        }
+    }
 }
 
-no_events!(
-    WlBuffer,
-    WlRegion,
-    WpSinglePixelBufferManagerV1,
-    WpViewporter,
-    WpViewport,
-    WpFractionalScaleManagerV1,
-    WpCursorShapeManagerV1,
-    WpCursorShapeDeviceV1,
-    ZwpKeyboardShortcutsInhibitManagerV1,
-    ZwpKeyboardShortcutsInhibitorV1,
-    WlDataDeviceManager,
-    ZwpPrimarySelectionDeviceManagerV1,
-);
-
-delegate_compositor!(Viewer);
-delegate_output!(Viewer);
-delegate_registry!(Viewer);
-delegate_xdg_shell!(Viewer);
-delegate_xdg_window!(Viewer);
-delegate_dmabuf!(Viewer);
-delegate_subcompositor!(Viewer);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cursor_names_map_to_their_shapes_and_unknown_names_to_the_default() {
-        assert_eq!(shape("default"), Shape::Default);
-        assert_eq!(shape("text"), Shape::Text);
-        assert_eq!(shape("zoom-out"), Shape::ZoomOut);
-        assert_eq!(shape("no-such-cursor"), Shape::Default);
-    }
-
-    #[test]
-    fn a_frame_of_the_windows_physical_size_fills_the_window() {
-        let fit = Fit::new((2400, 1500), (1601, 1000), (2400, 1500));
-        assert_eq!((fit.x, fit.y, fit.width, fit.height), (0, 0, 1601, 1000));
-        assert_eq!(fit.to_frame(1601.0, 1000.0).1, 1500.0);
-    }
-
-    #[test]
-    fn a_wider_frame_is_letterboxed_above_and_below_and_centred() {
-        let fit = Fit::new((2000, 500), (1000, 1000), (1000, 1000));
-        assert_eq!((fit.x, fit.y, fit.width, fit.height), (0, 375, 1000, 250));
-        assert_eq!(fit.to_frame(500.0, 500.0), (1000.0, 250.0));
-        assert_eq!(fit.to_frame(0.0, 0.0), (0.0, -750.0));
-    }
-
-    #[test]
-    fn a_taller_frame_is_pillarboxed_and_positions_map_through_the_same_fit() {
-        let fit = Fit::new((500, 1000), (800, 400), (1600, 800));
-        assert_eq!((fit.x, fit.y, fit.width, fit.height), (300, 0, 200, 400));
-        assert_eq!(fit.to_frame(300.0, 400.0), (0.0, 1000.0));
-        assert_eq!(fit.scale(), (2.5, 2.5));
-    }
-
-    #[test]
-    fn a_pointer_frame_sends_one_scroll_per_moved_axis_in_frame_pixels() {
-        let mut pointer = Pointer::new(None);
-        let vertical = WEnum::Value(wl_pointer::Axis::VerticalScroll);
-        pointer.scroll_event(wl_pointer::Event::AxisSource {
-            axis_source: WEnum::Value(wl_pointer::AxisSource::Finger),
-        });
-        pointer.scroll_event(wl_pointer::Event::Axis {
-            time: 7,
-            axis: vertical,
-            value: 10.0,
-        });
-        pointer.scroll_event(wl_pointer::Event::Axis {
-            time: 8,
-            axis: vertical,
-            value: 5.0,
-        });
-        pointer.scroll_event(wl_pointer::Event::AxisDiscrete {
-            axis: vertical,
-            discrete: 1,
-        });
-        pointer.scroll_event(wl_pointer::Event::AxisValue120 {
-            axis: vertical,
-            value120: 60,
-        });
-        let messages = pointer.take_scroll((2.0, 1.5));
-        let [
-            ViewerMessage::Scroll(wire::Scroll {
-                pane: 0,
-                time,
-                source,
-                axis,
-                amount,
-                steps,
-                stop,
-                inverted,
-            }),
-        ] = messages.as_slice()
-        else {
-            panic!("{messages:?}");
-        };
-        assert_eq!(
-            (*time, *source, *axis, *amount, *steps, *stop, *inverted),
-            (8, 1, 0, 22.5, 180, false, false)
-        );
-        assert!(pointer.take_scroll((2.0, 1.5)).is_empty());
-    }
-
-    #[test]
-    fn a_horizontal_stop_is_sent_with_no_distance_and_keeps_its_inverted_direction() {
-        let mut pointer = Pointer::new(None);
-        let horizontal = WEnum::Value(wl_pointer::Axis::HorizontalScroll);
-        pointer.scroll_event(wl_pointer::Event::AxisRelativeDirection {
-            axis: horizontal,
-            direction: WEnum::Value(wl_pointer::AxisRelativeDirection::Inverted),
-        });
-        pointer.scroll_event(wl_pointer::Event::AxisStop {
-            time: 3,
-            axis: horizontal,
-        });
-        let messages = pointer.take_scroll((2.0, 1.5));
-        let [
-            ViewerMessage::Scroll(wire::Scroll {
-                pane: 0,
-                time,
-                axis,
-                amount,
-                stop,
-                inverted,
-                ..
-            }),
-        ] = messages.as_slice()
-        else {
-            panic!("{messages:?}");
-        };
-        assert_eq!(
-            (*time, *axis, *amount, *stop, *inverted),
-            (3, 1, 0.0, true, true)
-        );
+/// Makes the change to `tree` that one of decade's pane chords makes.
+fn change_tree(tree: &mut una::PaneTree, action: Action) {
+    let focused = tree.focused;
+    match action {
+        Action::Focus(direction) => {
+            if let Some(neighbour) = tree.neighbour(direction) {
+                tree.focused = neighbour;
+            }
+        }
+        Action::Move(direction) => {
+            if let Some(neighbour) = tree.neighbour(direction) {
+                tree.apply_drop(focused, Drop::Swap(neighbour));
+            }
+        }
+        Action::Resize(direction) => tree.resize_toward(focused, direction, RESIZE_STEP),
+        Action::Zoom => tree.toggle_zoom(focused),
+        Action::StepPaneTab(forward) => {
+            if let Some(pane) = tree.pane_mut(focused)
+                && pane.tabs.len() > 1
+            {
+                pane.step_tab(forward);
+            }
+        }
+        _ => {}
     }
 }

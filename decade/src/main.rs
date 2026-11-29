@@ -10,6 +10,8 @@ mod files;
 #[cfg(target_os = "linux")]
 mod gpu;
 #[cfg(target_os = "linux")]
+mod keys;
+#[cfg(target_os = "linux")]
 mod lines;
 #[cfg(target_os = "linux")]
 mod png;
@@ -18,17 +20,14 @@ mod record;
 #[cfg(target_os = "linux")]
 mod screenshot;
 #[cfg(target_os = "linux")]
-mod script;
-#[cfg(target_os = "linux")]
 mod server;
 #[cfg(target_os = "linux")]
 mod viewer;
 mod wire;
 
 #[cfg(target_os = "linux")]
-const USAGE: &str = "usage: decade [--class <app id>]
+const USAGE: &str = "usage: decade [--class <app id>] [--script FILE]
        decade start | stop | restart | status | list
-       decade script FILE
        decade screenshot PANE FILE
        decade record PANE FILE [--format mp4|gif] [--fps N] [--duration SECONDS]
                      [--width N] [--quality N] [--no-pointer] [--pointer-scale N]
@@ -51,12 +50,6 @@ fn main() {
         }
         (Some("status"), None, _) => status(),
         (Some("list"), None, _) => list(),
-        (Some("script"), Some(file), None) => {
-            if let Err(error) = script::run(&file) {
-                eprintln!("decade: {error}");
-                std::process::exit(1);
-            }
-        }
         (Some("screenshot"), Some(pane), Some(file)) if args.next().is_none() => {
             if let Err(error) = screenshot::run(&pane, &file) {
                 eprintln!("decade: {error}");
@@ -70,19 +63,27 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        (None, _, _) => {
-            set_palette();
-            viewer::run("decade".to_string());
-        }
-        (Some("--class"), Some(class), None) => {
-            set_palette();
-            viewer::run(class);
-        }
-        _ => {
-            eprintln!("{USAGE}");
-            std::process::exit(2);
+        _ => viewer(std::env::args().skip(1).collect()),
+    }
+}
+
+/// Runs the viewer with the flags in `args`.
+#[cfg(target_os = "linux")]
+fn viewer(args: Vec<String>) {
+    let mut class = "decade".to_string();
+    let mut script = None;
+    let mut args = args.into_iter();
+    while let Some(flag) = args.next() {
+        match (flag.as_str(), args.next()) {
+            ("--class", Some(value)) => class = value,
+            ("--script", Some(value)) => script = Some(value),
+            _ => {
+                eprintln!("{USAGE}");
+                std::process::exit(2);
+            }
         }
     }
+    viewer::run(&class, script.as_deref());
 }
 
 #[cfg(target_os = "linux")]
