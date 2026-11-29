@@ -208,12 +208,12 @@ command line and what the tool writes.
   shows each pane's buffer on a una pane, one texel to a pixel when the
   sizes match. una draws the pane outlines and the strips of pane tabs.
   The viewer runs decade's Super chords itself and sends the server the
-  changes they make. Holding Super while dragging moves a pane.
+  changes they make. Holding Ctrl while dragging moves a pane.
 - The consent dialogs are una's dialog. The y, a and n keys no longer
   answer them. Up, Down and Tab pick an answer, Enter gives it and
   Escape denies.
 - A pane's right click menu opens from a button on its bar, or by a
-  right click on the bar's tags. The bar shows while Super is held. A
+  right click on the bar's tags. The bar shows while Ctrl is held. A
   double click on a tab or on the workspace's name in the top bar
   renames it. The palette has Rename workspace and Rename tab.
 - The settings panel opens from Settings in the palette. It has a

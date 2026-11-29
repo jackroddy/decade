@@ -123,7 +123,7 @@ impl Viewer {
         if !self.started {
             self.started = true;
             ui.inhibit_shortcuts(true);
-            ui.set_pane_modifier(Modifier::Logo);
+            ui.set_pane_modifier(Modifier::Ctrl);
         }
         let injected = self.take_inbox(ui);
         self.sync_mirror();
@@ -365,7 +365,7 @@ impl Viewer {
         let context = Context {
             places: &places,
             time: ui.now_ms() as u32,
-            una_takes_press: ui.mods().logo || ui.overlay_open(),
+            una_takes_press: ui.mods().ctrl || ui.overlay_open(),
             side_buttons: self.chrome.side_buttons,
         };
         let events = (ui.events().iter().map(|event| (event, false)))

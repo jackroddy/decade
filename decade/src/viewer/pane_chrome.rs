@@ -261,12 +261,12 @@ mod tests {
         chrome.apply(recordings, 0);
         let shown = pane(PINNED | SCRATCH | INPUT);
         let mut ui = Ui::new();
-        ui.set_pane_modifier(Modifier::Logo);
-        let logo = Mods {
-            logo: true,
+        ui.set_pane_modifier(Modifier::Ctrl);
+        let ctrl = Mods {
+            ctrl: true,
             ..Mods::default()
         };
-        let (texts, _) = frame(&mut ui, 0, vec![Event::Mods(logo)], &shown, &chrome);
+        let (texts, _) = frame(&mut ui, 0, vec![Event::Mods(ctrl)], &shown, &chrome);
         assert!(find(&texts, "scratch").is_none());
         let (texts, sent) = frame(&mut ui, 400, Vec::new(), &shown, &chrome);
         for tag in ["rec 0:07", "pinned", "zoom", "scratch", "input"] {
