@@ -16,11 +16,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:28.274379584Z",
-  "updated_at": "2026-11-29T04:15:05.420098472Z",
+  "updated_at": "2026-11-29T06:32:25.101806445Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "fb54ed02",
+      "at": "2026-11-29T06:32:25.101805755Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Where the branch `una` stands at 950f2fa, 15 commits past `dev`.\n\n## What works\n\n- `decade` with no arguments is a una app. It shows each pane's buffer on a una `Surface` pane and draws all of decade's chrome from una widgets. That covers the top bar, the sidebar, the palette, the directory browser, the context menus, the consent dialogs, the rename field, the settings panel, the workspace picker and the pane bars.\n- The server draws nothing but each pane's client. It holds the programs, the layout in its own tree and every pane's size. `decade-ui` and `decade/src/chrome/` are gone.\n- A headless run after 950f2fa checked a viewer against a fresh server. The viewer opened, Super+Shift+Return split the pane, Super+T added a tab and Super+Shift+Space opened the palette. The server saved `workspaces.toml` at version 10 with the viewer's grid. Typed text never reached the palette, because una's widgets do not see the script's input.\n\n## Blocked on una\n\n- una-45f4d9: the pulses of a point, a recording and driven input, and the mark for a pane needing attention (decade-52123d).\n- una-a39472: leaving `pane.close` out of `Ui::panes`. The viewer works around it in `pane_chrome::close_clicked` (decade-52123d).\n- una-eac30d: held keys on focus, the lock state and the host's repeat rate (decade-ddd37f).\n- una-917149: scroll source, fine steps, stop and direction (decade-ddd37f).\n- una-e904e7: text from an input method (decade-ddd37f).\n- una-c971b0: the pane bars show while Super is held for any chord.\n- una takes no injected events, so a script cannot drive una's own widgets. No una issue covers that.\n\n## What Jack must review\n\n- decade-96a8d5: a live copy and paste between a pane and a host app, in both selections. It touches his real clipboard.\n- decade-3e3407: the `CLAUDE.md` edits proposed in its body and notes. `CLAUDE.md` still describes three crates.\n- decade-e2a59b and the `decade-ui` label, as the last note on decade-cc6d64 sets out.\n- The look of the una chrome on his screen. No session has shown it to him yet.\n\n## What changed for users\n\n- `decade --script FILE` replaces `decade script FILE`.\n- Workspaces and groups count from 1.\n- The settings file is at version 2 and holds only `follow_pointer` and `side_buttons`. una.toml sets the font sizes.\n- Pane gestures moved to Super. Holding Super shows the pane bars, and a Super drag moves a pane. Ctrl reaches the program in the pane.\n- `workspaces.toml` is at version 10 and saves the grid the panes were last sized on. decade reads every earlier version.\n- decade no longer reads the Omarchy theme itself. una's theme colours the chrome.\n- The camera flash and the server's pointer move are gone. The pane tags show only while Super is held.",
+      "commit": "950f2fa",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
