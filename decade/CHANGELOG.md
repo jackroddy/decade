@@ -12,6 +12,10 @@ command line and what the tool writes.
 
 ### Added
 
+- `repeat_rate` and `repeat_delay` keys in `config.toml`. Each one that
+  is set replaces the host's value for every program in a pane. A key
+  left out keeps the host's value. The viewer forwards the host's values
+  once una passes them on.
 - `decade --script FILE` plays a script of key and pointer input in the
   viewer and closes the viewer at its end. The steps are `key`, `type`,
   `move`, `click`, `right-click`, `drag`, `scroll`, `wait` and `shot`.
@@ -218,8 +222,8 @@ command line and what the tool writes.
   renames it. The palette has Rename workspace and Rename tab.
 - The settings panel opens from Settings in the palette. It has a
   toggle for focus follows pointer and one for the side mouse buttons.
-  The settings file is at version 2 and holds only those two. decade
-  reads a version 1 file and keeps those two settings from it.
+  The settings file is at version 3. decade reads a version 1 or 2 file
+  and keeps the settings it holds.
 - A tile in the workspace picker shows its workspace's split as boxes,
   each with its pane's name, and no longer shows the programs' windows
   scaled down. A click selects a tile and a double click shows its

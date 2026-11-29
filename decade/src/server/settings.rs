@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::files;
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -15,6 +15,15 @@ pub struct Settings {
 
     /// Whether moving the pointer onto a pane gives it focus.
     pub follow_pointer: bool,
+
+    /// The keys a second a held key repeats at, in place of the host's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_rate: Option<u32>,
+
+    /// The milliseconds a key is held before it repeats, in place of the
+    /// host's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_delay: Option<u32>,
 }
 
 impl Default for Settings {
@@ -22,6 +31,8 @@ impl Default for Settings {
         Settings {
             side_buttons: false,
             follow_pointer: true,
+            repeat_rate: None,
+            repeat_delay: None,
         }
     }
 }
@@ -42,7 +53,7 @@ fn parse(text: &str) -> Result<Settings, String> {
     match files::version(text)? {
         // version 1 also held the chrome's font sizes and drag knobs,
         // which una owns now, and serde skips their keys
-        1 | VERSION => toml::from_str(text).map_err(|error| error.to_string()),
+        1 | 2 | VERSION => toml::from_str(text).map_err(|error| error.to_string()),
         other => Err(format!("version {other} is not one decade reads")),
     }
 }
@@ -65,9 +76,26 @@ mod tests {
         let settings = Settings {
             side_buttons: true,
             follow_pointer: false,
+            repeat_rate: Some(40),
+            repeat_delay: Some(250),
         };
         assert_eq!(parse(&render(&settings)), Ok(settings));
-        assert!(render(&settings).starts_with("version = 2\n"));
+        assert!(render(&settings).starts_with("version = 3\n"));
+    }
+
+    #[test]
+    fn unset_repeat_values_are_left_out_of_the_file() {
+        let text = render(&Settings::default());
+        assert!(!text.contains("repeat"));
+        assert_eq!(parse(&text), Ok(Settings::default()));
+    }
+
+    #[test]
+    fn a_version_two_file_reads_with_no_repeat_values() {
+        let text = "version = 2\nside_buttons = true\nfollow_pointer = true\n";
+        let settings = parse(text).unwrap();
+        assert!(settings.side_buttons);
+        assert_eq!((settings.repeat_rate, settings.repeat_delay), (None, None));
     }
 
     #[test]
@@ -81,7 +109,7 @@ mod tests {
 
     #[test]
     fn a_file_of_an_unknown_version_or_with_none_is_refused() {
-        assert!(parse("version = 3\n").is_err());
+        assert!(parse("version = 4\n").is_err());
         assert!(parse("follow_pointer = true\n").is_err());
     }
 }

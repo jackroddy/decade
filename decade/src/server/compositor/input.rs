@@ -9,6 +9,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, SERIAL_COUNTER};
 
 use crate::server::clients;
+use crate::server::settings::Settings;
 use crate::wire::{self, Chord, KEY_LEFTCTRL, KEY_LEFTMETA, KEY_LEFTSHIFT};
 
 use super::viewers::hold;
@@ -324,10 +325,21 @@ impl State {
     }
 }
 
+/// The host's key repeat, as the active viewer last reported it.
 #[derive(Clone, Copy)]
 pub(super) struct Repeat {
-    pub(super) delay: i32,
-    pub(super) rate: i32,
+    pub(super) rate: u32,
+    pub(super) delay: u32,
+}
+
+impl Repeat {
+    /// The rate and delay clients are told: the host's, with each value
+    /// `settings` sets in its place.
+    pub(super) fn for_clients(self, settings: &Settings) -> (i32, i32) {
+        let rate = settings.repeat_rate.unwrap_or(self.rate).min(1000);
+        let delay = settings.repeat_delay.unwrap_or(self.delay).clamp(1, 5000);
+        (rate as i32, delay as i32)
+    }
 }
 
 /// Whether a key with the keysym `sym` restarts a pane whose shell has
@@ -352,6 +364,40 @@ fn chord_keys(terminal: bool, chord: Chord) -> &'static [u32] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clients_get_the_hosts_repeat_except_where_the_settings_set_a_value() {
+        let host = Repeat {
+            rate: 40,
+            delay: 250,
+        };
+        assert_eq!(host.for_clients(&Settings::default()), (40, 250));
+        let rate_only = Settings {
+            repeat_rate: Some(60),
+            ..Settings::default()
+        };
+        assert_eq!(host.for_clients(&rate_only), (60, 250));
+        let both = Settings {
+            repeat_rate: Some(30),
+            repeat_delay: Some(400),
+            ..Settings::default()
+        };
+        assert_eq!(host.for_clients(&both), (30, 400));
+    }
+
+    #[test]
+    fn repeat_values_past_the_servers_bounds_are_held_to_them() {
+        let host = Repeat {
+            rate: 5000,
+            delay: 0,
+        };
+        assert_eq!(host.for_clients(&Settings::default()), (1000, 1));
+        let long = Settings {
+            repeat_delay: Some(60_000),
+            ..Settings::default()
+        };
+        assert_eq!(host.for_clients(&long), (1000, 5000));
+    }
 
     #[test]
     fn only_a_press_of_enter_with_no_super_ctrl_or_alt_restarts() {

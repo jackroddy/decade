@@ -361,12 +361,10 @@ impl State {
                 self.viewer_gone(id);
             }
             ViewerMessage::Repeat { rate, delay } => {
-                self.repeat = Repeat {
-                    rate: rate.min(1000) as i32,
-                    delay: delay.clamp(1, 5000) as i32,
-                };
+                self.repeat = Repeat { rate, delay };
+                let (rate, delay) = self.repeat.for_clients(&self.settings);
                 let keyboard = self.seat.get_keyboard().unwrap();
-                keyboard.change_repeat_info(self.repeat.rate, self.repeat.delay);
+                keyboard.change_repeat_info(rate, delay);
             }
             ViewerMessage::Chord { chord } => self.send_chord(id, chord),
             ViewerMessage::Error { message, .. } => {

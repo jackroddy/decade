@@ -676,7 +676,9 @@ and up. Two kinds of key need the server.
   down `delay` milliseconds. A `rate` of 0 means no repeat. The viewer sends
   it after `welcome` and whenever the host changes it. The server repeats at
   the newest values any viewer sent. Until one arrives, it repeats at 25 a
-  second after 200 milliseconds.
+  second after 200 milliseconds. Where `config.toml` sets `repeat_rate` or
+  `repeat_delay`, the server gives clients that value in place of the
+  viewer's.
 
 `key`, `keys`, `keys_released` and `repeat` keep their version 1 layout.
 

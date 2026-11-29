@@ -222,16 +222,16 @@ pub fn run() {
     let size: Size<i32, Physical> = (1920, 1080).into();
     let scale = 1.0;
     let output = output(&dh, size, scale);
+    let (settings, settings_path) = load_settings();
     let repeat = Repeat {
-        delay: 200,
         rate: 25,
+        delay: 200,
     };
+    let (rate, delay) = repeat.for_clients(&settings);
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "decade");
-    seat.add_keyboard(Default::default(), repeat.delay, repeat.rate)
-        .unwrap();
+    seat.add_keyboard(Default::default(), delay, rate).unwrap();
     seat.add_pointer();
-    let (settings, settings_path) = load_settings();
 
     let handle = event_loop.handle();
     let socket_name = insert_sources(&handle, display, &viewer_path);
