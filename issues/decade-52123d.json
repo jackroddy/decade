@@ -20,7 +20,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T06:19:58.113248707Z",
+  "updated_at": "2026-11-29T06:31:46.984461463Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -63,6 +63,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "4874199 removes the `TODO` from `pane_chrome::close_clicked`. The comment above the check still says why it exists. una-a39472 holds the change that lets decade drop it.",
       "commit": "1593160",
+      "branch": "una"
+    },
+    {
+      "id": "837a25b6",
+      "at": "2026-11-29T06:31:46.984460323Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Still open after 950f2fa. Two una issues block it. una-45f4d9 holds the pulses of a point, a recording and driven input, and the mark for a pane needing attention. una-a39472 lets decade leave pane.close out of Ui::panes.",
+      "commit": "950f2fa",
       "branch": "una"
     }
   ],
