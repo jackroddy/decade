@@ -1,0 +1,28 @@
+{
+  "id": "decade-7b4734",
+  "title": "Programs in decade's panes repeat keys at 25 a second, not at the host's rate",
+  "body": "decade's server is the Wayland compositor for the programs in its panes. It sends each of them `wl_keyboard.repeat_info`. That event carries the rate and delay at which the program repeats a held key. The Wayland protocol leaves those values to each compositor. decade has no value of its own to give. It passes on the host compositor's values. The viewer's window receives them from the host in its own `repeat_info`. The viewer sends them to the server in the `repeat` message of `docs/viewer.md`. The server applies them in `decade/src/server/compositor/viewers.rs`.\n\nThe una viewer never sends `repeat`. una receives the host's `repeat_info` but does not pass it to the app. una-eac30d in una's foam covers that. Until it lands, every program in a pane repeats at the server's fallback of 25 a second after 200 milliseconds. `decade/src/server/compositor.rs` sets the fallback. Omarchy's Hyprland sets 40 a second after 250 milliseconds.\n\ndecade does not ask which compositor is running. Every Wayland compositor sends the same `repeat_info` event.\n\n## Proposal\n\n- Once una passes on the host's `repeat_info`, the viewer sends `repeat` after `welcome` and whenever the host changes the values.\n- `repeat_rate` and `repeat_delay` in `config.toml` override the host's values one by one. Commit 61142a0 added them. A key left out keeps the host's value.\n\n## Done when\n\nWith no repeat keys in `config.toml`, a program in a pane repeats at the host's rate and delay. With both keys set, it repeats at theirs.",
+  "type": "bug",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-29T23:41:10.298008607Z",
+  "updated_at": "2026-11-29T23:41:10.298008607Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "61142a0",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
