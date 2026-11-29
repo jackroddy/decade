@@ -199,8 +199,7 @@ impl State {
             mcp::Call::Point { pane, note } => {
                 let shown = &mut self.workspaces[workspace];
                 shown.point_at(&pane, note, Instant::now())?;
-                self.start_pulse();
-                self.request_redraw();
+                self.chrome_changed();
                 return Ok(format!("pointing at pane {pane}"));
             }
             mcp::Call::Workspace => return Ok(shown.name.clone()),
@@ -219,7 +218,7 @@ impl State {
                 let (tab, id) = shown.by_name(&current).ok_or("the pane has gone")?;
                 shown.rename_pane(tab, id, &name)?;
                 self.schedule_save();
-                self.request_redraw();
+                self.chrome_changed();
                 return Ok(format!("renamed pane {current} to {name}"));
             }
             mcp::Call::Panes => {
@@ -600,7 +599,7 @@ impl State {
                 std::thread::spawn(move || child.wait());
             }
         }
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// Return every agent in the workspace that is done or needs attention
@@ -610,7 +609,7 @@ impl State {
             .router
             .agents
             .clear(Instant::now());
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// Queue the line `text` for client `to` and write what its socket

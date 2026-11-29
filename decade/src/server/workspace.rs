@@ -13,7 +13,7 @@ use crate::server::channel::{Out, PaneNames, Router};
 use crate::server::clients::Client;
 use crate::server::save::TerminalTab;
 use crate::server::scratch::Scratch;
-use decade_channel::{AgentState, Restore};
+use decade_channel::Restore;
 use serde_json::Value;
 
 const PIN_ICON: char = '\u{f0403}';
@@ -72,9 +72,6 @@ pub struct Workspace {
 
     /// The id of the sidebar group the workspace is in.
     pub group: Option<u32>,
-
-    /// The pane captured last, and when, while its camera tag flashes.
-    pub flash: Option<(String, Instant)>,
 
     /// The terminal tabs to start on wake, or `None` while the workspace
     /// is awake.
@@ -354,27 +351,6 @@ impl Tab {
         }
     }
 
-    /// What runs in pane `id`: the agent's name when the shown tab is its
-    /// first, or else what its shown client runs, or the pane's name.
-    pub fn running_label(&self, id: usize) -> Option<String> {
-        let pane = self.layout.pane(id)?;
-        let label = (pane.tabs.get(pane.shown))
-            .and_then(|tab| tab_label(self.info(id), &self.clients[&tab.content], pane.shown));
-        Some(label.unwrap_or_else(|| pane.name.clone()))
-    }
-
-    /// The title of pane `id`'s shown client, or the last part of its app
-    /// id, or else the pane's name.
-    pub fn title(&self, id: usize) -> Option<String> {
-        let pane = self.layout.pane(id)?;
-        let client = pane.content().map(|content| &self.clients[&content]);
-        Some(
-            client
-                .and_then(Client::label)
-                .unwrap_or_else(|| pane.name.clone()),
-        )
-    }
-
     /// Set the marks of every pane from what decade keeps about it, with
     /// the panes named in `scratch` as scratch panes, in a workspace that
     /// is `asleep` or awake.
@@ -480,43 +456,11 @@ const AGENT: &str = "agent";
 
 const BRANCH_EVERY: Duration = Duration::from_secs(2);
 
-/// The time from one peak of a point's pulse to the next.
-const PULSE_PERIOD: Duration = Duration::from_millis(1600);
-
 /// How long a point lasts unless something ends it sooner.
 const POINT_FOR: Duration = Duration::from_secs(30);
 
-/// How long a pane's camera tag flashes after a capture.
-const FLASH_FOR: Duration = Duration::from_millis(700);
-
-/// How opaque the white layer over a captured pane starts.
-const SHUTTER_ALPHA: f32 = 0.3;
-
-/// How long the white layer over a captured pane takes to fade out.
-const SHUTTER_FOR: Duration = Duration::from_millis(300);
-
-/// The opacity of the white layer over a captured pane `elapsed` after
-/// the capture, easing out from `SHUTTER_ALPHA` to 0.
-pub fn shutter(elapsed: Duration) -> f32 {
-    let left = (1.0 - elapsed.as_secs_f32() / SHUTTER_FOR.as_secs_f32()).max(0.0);
-    SHUTTER_ALPHA * left * left
-}
-
-/// How far a point's pulse is toward its peak `elapsed` after it began,
-/// from 0 to 1.
-pub fn pulse(elapsed: Duration) -> f32 {
-    let phase = elapsed.as_secs_f32() / PULSE_PERIOD.as_secs_f32();
-    (1.0 - (phase * std::f32::consts::TAU).cos()) / 2.0
-}
-
 pub fn expired(elapsed: Duration) -> bool {
     elapsed >= POINT_FOR
-}
-
-impl Point {
-    pub fn pulse(&self, now: Instant) -> f32 {
-        pulse(now.saturating_duration_since(self.since))
-    }
 }
 
 fn pane_names(tabs: &[Tab]) -> PaneNames<'_> {
@@ -620,7 +564,6 @@ impl Workspace {
             branch_read: None,
             point: None,
             group: None,
-            flash: None,
             asleep: None,
             next_content: 0,
         };
@@ -755,6 +698,7 @@ impl Workspace {
         &self.tabs[self.active_tab]
     }
 
+    #[cfg(test)]
     pub fn tab_mut(&mut self) -> &mut Tab {
         &mut self.tabs[self.active_tab]
     }
@@ -858,11 +802,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// Whether every tab goes once its last client has.
-    pub fn closing(&self) -> bool {
-        self.tabs.iter().all(|tab| tab.closing)
-    }
-
     /// The closing tabs that no client is left in.
     pub fn closed_tabs(&self) -> impl Iterator<Item = usize> + '_ {
         (self.tabs.iter().enumerate())
@@ -935,32 +874,6 @@ impl Workspace {
         self.point.is_some()
     }
 
-    /// The pane whose camera tag flashes at `now`, and how bright it is,
-    /// fading from 1 to 0 over `FLASH_FOR`.
-    pub fn flash_at(&self, now: Instant) -> Option<(&str, f32)> {
-        let (pane, since) = self.flash.as_ref()?;
-        let elapsed = now.saturating_duration_since(*since);
-        let left = 1.0 - elapsed.as_secs_f32() / FLASH_FOR.as_secs_f32();
-        (left > 0.0).then_some((pane.as_str(), left))
-    }
-
-    /// The pane under the white layer of a capture at `now`, and the
-    /// layer's opacity.
-    pub fn shutter_at(&self, now: Instant) -> Option<(&str, f32)> {
-        let (pane, since) = self.flash.as_ref()?;
-        let alpha = shutter(now.saturating_duration_since(*since));
-        (alpha > 0.0).then_some((pane.as_str(), alpha))
-    }
-
-    /// End the flash if it has faded by `now`, and return whether one is
-    /// left.
-    pub fn keep_flash(&mut self, now: Instant) -> bool {
-        if self.flash_at(now).is_none() {
-            self.flash = None;
-        }
-        self.flash.is_some()
-    }
-
     /// Whether the pane of tab `tab` stays when it has no client: it is
     /// pinned, it is a scratch pane, or the workspace is asleep.
     pub fn keeps_empty(&self, tab: usize, pane: &Pane) -> bool {
@@ -984,17 +897,6 @@ impl Workspace {
         self.scratch.iter().any(|scratch| scratch.pane == pane.name)
     }
 
-    /// Whether a live agent in the workspace is working.
-    pub fn working(&self) -> bool {
-        (self.router.agents.states()).any(|state| state == AgentState::Working)
-    }
-
-    /// The most urgent state of the workspace's live agents, or `None`
-    /// when no live agent has reported.
-    pub fn agent_state(&self) -> Option<AgentState> {
-        self.router.agents.states().max()
-    }
-
     /// Set the marks of every pane in every tab from what decade keeps
     /// about it.
     pub fn mark_panes(&mut self) {
@@ -1008,14 +910,13 @@ impl Workspace {
 
     /// Put the workspace to sleep as `restored`, the same workspace rebuilt
     /// from its saved record: take its tabs and scratch panes, drop its
-    /// agents, point and flash, and keep `tabs` to start on wake.
+    /// agents and point, and keep `tabs` to start on wake.
     pub fn sleep(&mut self, restored: Workspace, tabs: Vec<TerminalTab>) {
         self.tabs = restored.tabs;
         self.active_tab = restored.active_tab;
         self.scratch = restored.scratch;
         self.router = Router::default();
         self.point = None;
-        self.flash = None;
         self.asleep = Some(tabs);
         self.mark_panes();
     }
@@ -1072,6 +973,7 @@ impl Workspace {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use decade_channel::AgentState;
     use decade_ui::{BarButton, Chrome, Shape};
 
     pub const AREA: CellRect = CellRect {
@@ -1083,28 +985,6 @@ pub(super) mod tests {
 
     fn at_home() -> Workspace {
         Workspace::new(0, PathBuf::from("/home/jack"), AREA)
-    }
-
-    #[test]
-    fn the_white_layer_of_a_capture_starts_at_its_alpha_and_eases_out_to_nothing() {
-        assert_eq!(shutter(Duration::ZERO), SHUTTER_ALPHA);
-        let halfway = shutter(SHUTTER_FOR / 2);
-        assert!((halfway - SHUTTER_ALPHA / 4.0).abs() < 1e-6);
-        assert_eq!(shutter(SHUTTER_FOR), 0.0);
-        assert_eq!(shutter(SHUTTER_FOR * 2), 0.0);
-    }
-
-    #[test]
-    fn a_flash_keeps_the_timer_running_until_it_has_faded() {
-        let mut shown = at_home();
-        let now = Instant::now();
-        assert!(!shown.keep_flash(now));
-        shown.flash = Some(("terminal".to_string(), now));
-        assert!(shown.keep_flash(now + SHUTTER_FOR));
-        assert!(shown.shutter_at(now + SHUTTER_FOR).is_none());
-        assert!(shown.keep_flash(now + FLASH_FOR / 2));
-        assert!(!shown.keep_flash(now + FLASH_FOR));
-        assert!(shown.flash.is_none());
     }
 
     fn fresh_dir(name: &str) -> PathBuf {
@@ -1275,9 +1155,8 @@ pub(super) mod tests {
         assert_eq!(workspace.closed_tabs().count(), 0);
         workspace.tabs[1].closing = true;
         assert_eq!(workspace.closed_tabs().collect::<Vec<_>>(), [1]);
-        assert!(!workspace.closing());
         workspace.tabs[0].closing = true;
-        assert!(workspace.closing());
+        assert_eq!(workspace.closed_tabs().count(), workspace.tabs.len());
     }
 
     #[test]
@@ -1381,9 +1260,10 @@ pub(super) mod tests {
             r#"{"hello": {"name": "coax", "pane": "terminal2", "agent": {"name": "coax", "version": "0.4.0", "session": "s1"}}}"#,
         );
         workspace.channel_line(1, r#"{"agent": {"state": "working"}}"#);
-        assert_eq!(workspace.agent_state(), Some(AgentState::Working));
+        let state = |workspace: &Workspace| workspace.router.agents.states().max();
+        assert_eq!(state(&workspace), Some(AgentState::Working));
         workspace.remove_tab(1);
-        assert_eq!(workspace.agent_state(), None);
+        assert_eq!(state(&workspace), None);
         assert_eq!(workspace.router.agents.list[0].pane, None);
         assert!(workspace.router.occupant("terminal2").is_none());
     }
@@ -1432,17 +1312,6 @@ pub(super) mod tests {
             panes,
             [("terminal".into(), None), ("terminal2".into(), occupant)]
         );
-    }
-
-    #[test]
-    fn a_pulse_rises_from_nothing_to_its_peak_and_back_each_period() {
-        let at = |ms| pulse(Duration::from_millis(ms));
-        assert!(at(0) < 1e-6);
-        assert!((at(400) - 0.5).abs() < 1e-3);
-        assert!((at(800) - 1.0).abs() < 1e-6);
-        assert!((at(1200) - 0.5).abs() < 1e-3);
-        assert!(at(1600) < 1e-6);
-        assert!(at(100) < at(200) && at(900) > at(1000));
     }
 
     #[test]

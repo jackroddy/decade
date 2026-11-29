@@ -4,13 +4,6 @@ use crate::server::workspace;
 use super::State;
 
 impl State {
-    pub(super) fn toggle_fold(&mut self, id: u32) {
-        if let Some(group) = self.groups.iter_mut().find(|group| group.id == id) {
-            group.folded = !group.folded;
-            self.schedule_save();
-        }
-    }
-
     /// Add a group named `name` below the others.
     pub(super) fn add_group(&mut self, name: &str) -> Result<(), String> {
         workspace::check_name(name, self.group_taken(None, name))?;

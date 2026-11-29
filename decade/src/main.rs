@@ -1,3 +1,6 @@
+// the una viewer rebuilds the chrome from this module's data and
+// wording (decade-abadd8), and decade-cc6d64 deletes it after
+#[allow(dead_code)]
 #[cfg(target_os = "linux")]
 mod chrome;
 #[cfg(target_os = "linux")]

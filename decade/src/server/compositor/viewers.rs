@@ -6,42 +6,36 @@ use smithay::backend::input::KeyState;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, Mode as CalloopMode, PostAction, RegistrationToken};
-use smithay::utils::{Physical, Point};
+use smithay::utils::{Physical, Size};
 
-use super::pool::Pool;
+use super::pool::{Buffers, Pool};
 use crate::wire::{
     self, CAPS_LOCK, Decoder, NUM_LOCK, Outbox, SCALE, Selection, ServerMessage, ViewerMessage,
 };
 
 use super::input::Repeat;
-use super::{State, sync};
+use super::{State, popups_over, send_frames_surface_tree, sync};
 
 const MAX_KEYCODE: u32 = 0xffff;
 const MAX_LOGICAL: u32 = 16384;
 const MAX_SCALE: u32 = SCALE * 8;
+const MAX_CELL: u32 = 1024;
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 pub(super) const KEY_CAPSLOCK: u32 = 58;
 pub(super) const KEY_NUMLOCK: u32 = 69;
 
 impl State {
-    pub(super) fn request_redraw(&mut self) {
+    /// Have the chrome state compared and its changes sent once the
+    /// events at hand are handled.
+    pub(super) fn chrome_changed(&mut self) {
         self.chrome_dirty = true;
-        for viewer in self.viewers.values_mut() {
-            viewer.wants_frame = true;
-        }
-        if self.breathing() {
-            self.start_pulse();
-        }
     }
 
-    /// Ask for a frame from each viewer that shows a point's pane outline
-    /// or tab pill, which are the viewers of a workspace with a point.
-    pub(super) fn request_redraw_pointed(&mut self) {
-        for viewer in self.viewers.values_mut() {
-            let pointed = (self.workspaces.iter())
-                .any(|shown| shown.id == viewer.workspace && shown.point.is_some());
-            viewer.wants_frame |= pointed;
-        }
+    /// Have pane `id`'s next frame rendered for each viewer that shows it,
+    /// once the viewer is ready for it.
+    pub(super) fn pane_changed(&mut self, id: u32) {
+        self.next_change += 1;
+        self.changed.insert(id, self.next_change);
     }
 
     pub(super) fn viewer_connected(&mut self, stream: UnixStream) {
@@ -62,9 +56,9 @@ impl State {
                 welcomed: false,
                 logical: (0, 0),
                 scale: SCALE,
-                pool: Pool::new(),
-                ready: false,
-                wants_frame: true,
+                cells: None,
+                buffers: Buffers::default(),
+                pools: HashMap::new(),
                 keys: Vec::new(),
                 buttons: Vec::new(),
                 workspace: self.workspaces[0].id,
@@ -133,7 +127,7 @@ impl State {
         }
         let now = self.now();
         for button in viewer.buttons {
-            self.pointer_button(button, false, now);
+            self.forward_button(button, false, now);
         }
         for keycode in viewer.keys {
             self.keyboard(keycode, false, now);
@@ -144,7 +138,6 @@ impl State {
             }
         }
         if self.active == Some(id) {
-            self.close_overlay();
             let next = self.welcomed().next();
             self.set_active(next);
         }
@@ -202,12 +195,6 @@ impl State {
         }
     }
 
-    pub(super) fn show_on_active(&mut self, workspace: u32) {
-        if let Some(active) = self.active {
-            self.show(active, workspace);
-        }
-    }
-
     /// Make the viewer show the workspace, and tell it so.
     pub(super) fn set_shown(&mut self, viewer: usize, workspace: u32) {
         if let Some(entry) = self.viewers.get_mut(&viewer) {
@@ -234,9 +221,11 @@ impl State {
         if self.current() != before {
             self.workspace_shown();
         }
-        self.request_redraw();
+        self.chrome_changed();
     }
 
+    /// Size the output and every pane from the active viewer's window and
+    /// cells.
     fn apply_active_size(&mut self) {
         let Some(viewer) = self.active.and_then(|id| self.viewers.get(&id)) else {
             return;
@@ -245,6 +234,9 @@ impl State {
         let scale = viewer.scale;
         if width == 0 || height == 0 {
             return;
+        }
+        if let Some(cells) = viewer.cells {
+            self.cells = cells;
         }
         let factor = scale as f64 / SCALE as f64;
         let physical = |logical: u32| (logical as f64 * factor).round() as u32;
@@ -267,8 +259,24 @@ impl State {
             } => self.welcome(id, version, (width, height), scale),
             ViewerMessage::Formats { formats } => {
                 if let Some(viewer) = self.viewers.get_mut(&id) {
-                    viewer.pool.set_formats(&formats);
+                    viewer.buffers.set_formats(&formats);
                 }
+            }
+            ViewerMessage::Cells {
+                width,
+                height,
+                columns,
+                rows,
+            } => {
+                if let Some(viewer) = self.viewers.get_mut(&id) {
+                    viewer.cells = Some(Cells {
+                        width,
+                        height,
+                        columns,
+                        rows,
+                    });
+                }
+                self.set_active(Some(id));
             }
             ViewerMessage::Resize {
                 width,
@@ -281,23 +289,19 @@ impl State {
                 }
                 self.set_active(Some(id));
             }
-            ViewerMessage::BufferFailed { id: buffer, .. } => {
-                if let Some(viewer) = self.viewers.get_mut(&id) {
-                    viewer.pool.failed(buffer, &mut viewer.outbox);
-                    viewer.ready = true;
-                    viewer.wants_frame = true;
+            ViewerMessage::BufferFailed { pane, id: buffer } => {
+                if let Some(viewer) = self.viewers.get_mut(&id)
+                    && let Some(pool) = viewer.pools.get_mut(&pane)
+                {
+                    pool.failed(buffer, &mut viewer.buffers, &mut viewer.outbox);
+                    pool.ready = true;
+                    pool.rendered = None;
                 }
             }
-            ViewerMessage::Release { id: buffer, .. } => {
-                if let Some(viewer) = self.viewers.get_mut(&id) {
-                    viewer.pool.release(buffer, self.size, &mut viewer.outbox);
-                }
-            }
-            ViewerMessage::Ready { .. } => {
-                if let Some(viewer) = self.viewers.get_mut(&id) {
-                    viewer.ready = true;
-                }
-            }
+            ViewerMessage::Release {
+                pane, id: buffer, ..
+            } => self.released(id, pane, buffer),
+            ViewerMessage::Ready { pane } => self.ready(id, pane),
             ViewerMessage::Key {
                 time,
                 keycode,
@@ -322,38 +326,21 @@ impl State {
                 for keycode in keys {
                     self.keyboard(keycode, false, now);
                 }
-                self.stop_repeat();
             }
-            ViewerMessage::Pointer { time, x, y, .. } => {
-                let location = Point::<f64, Physical>::from((x, y)).to_logical(self.scale);
-                self.pointer_moved(location, time);
-            }
+            ViewerMessage::Pointer { time, pane, x, y } => self.pointer_moved(pane, x, y, time),
             ViewerMessage::Button {
                 time,
+                pane,
                 button,
                 pressed,
-                ..
             } => {
                 self.make_active(id);
                 if let Some(viewer) = self.viewers.get_mut(&id) {
                     hold(&mut viewer.buttons, button, pressed);
                 }
-                self.pointer_button(button, pressed, time);
+                self.pointer_button(pane, button, pressed, time);
             }
-            ViewerMessage::PointerLeft => {
-                // the viewer's window lost the pointer, so a button
-                // held now is released in another window, and its
-                // release never comes here
-                let buttons = self
-                    .viewers
-                    .get_mut(&id)
-                    .map(|viewer| std::mem::take(&mut viewer.buttons))
-                    .unwrap_or_default();
-                for button in buttons {
-                    self.pointer_button(button, false, now);
-                }
-                self.pointer_left();
-            }
+            ViewerMessage::PointerLeft => self.pointer_left(),
             ViewerMessage::Scroll(scroll) => self.pointer_scroll(scroll),
             ViewerMessage::Offer {
                 selection,
@@ -386,6 +373,7 @@ impl State {
                 let keyboard = self.seat.get_keyboard().unwrap();
                 keyboard.change_repeat_info(self.repeat.rate, self.repeat.delay);
             }
+            ViewerMessage::Chord { chord } => self.send_chord(id, chord),
             ViewerMessage::Error { message, .. } => {
                 eprintln!("decade: a viewer reported an error: {message}");
                 self.viewer_gone(id);
@@ -416,7 +404,6 @@ impl State {
             viewer.welcomed = true;
             viewer.logical = logical;
             viewer.scale = scale;
-            viewer.ready = true;
         }
         let version = version.min(wire::VERSION);
         self.send(id, ServerMessage::Welcome { version });
@@ -428,7 +415,6 @@ impl State {
                 self.tell_selection(id, selection);
             }
         }
-        self.request_redraw();
     }
 
     /// Match the seat's lock state and held keys to the viewer's host,
@@ -468,59 +454,160 @@ impl State {
         }
     }
 
+    /// Take back buffer `buffer` of pane `pane` from viewer `id`, and
+    /// forget it when the pane has changed size or the viewer no longer
+    /// shows it.
+    fn released(&mut self, id: usize, pane: u32, buffer: u32) {
+        let size = self.shown_size(id, pane);
+        let Some(viewer) = self.viewers.get_mut(&id) else {
+            return;
+        };
+        let Some(pool) = viewer.pools.get_mut(&pane) else {
+            return;
+        };
+        pool.release(buffer, size, &mut viewer.outbox);
+        if size.is_none() && pool.is_empty() {
+            viewer.pools.remove(&pane);
+        }
+    }
+
+    /// Note that viewer `id` is ready for pane `pane`'s next frame, and have
+    /// the pane's client sent its frame callbacks.
+    fn ready(&mut self, id: usize, pane: u32) {
+        if self.shown_size(id, pane).is_none() {
+            return;
+        }
+        let Some(viewer) = self.viewers.get_mut(&id) else {
+            return;
+        };
+        let pool = viewer.pools.entry(pane).or_insert_with(|| Pool::new(pane));
+        pool.ready = true;
+        if !self.callbacks.contains(&pane) {
+            self.callbacks.push(pane);
+        }
+    }
+
+    /// The panes viewer `id` shows that have a client: the visible panes
+    /// of the tab its workspace shows, as workspace, tab and pane indexes
+    /// and socket id.
+    fn shown_panes(&self, id: usize) -> Vec<(usize, usize, usize, u32)> {
+        let Some(viewer) = self.viewers.get(&id) else {
+            return Vec::new();
+        };
+        let Some(workspace) = self.workspace_index(viewer.workspace) else {
+            return Vec::new();
+        };
+        let shown = &self.workspaces[workspace];
+        let tab = &shown.tabs[shown.active_tab];
+        (tab.layout.visible())
+            .filter(|pane| tab.toplevel(pane.id).is_some())
+            .map(|pane| (workspace, shown.active_tab, pane.id, tab.info(pane.id).id))
+            .collect()
+    }
+
+    /// The size of pane `pane`'s buffers when viewer `id` shows it, or
+    /// `None` when it does not.
+    fn shown_size(&self, id: usize, pane: u32) -> Option<Size<i32, Physical>> {
+        let (workspace, tab, local, _) =
+            (self.shown_panes(id).into_iter()).find(|&(.., shown)| shown == pane)?;
+        self.pane_size(workspace, tab, local)
+    }
+
+    /// Render each pane that changed for each viewer ready for it, then
+    /// send frame callbacks to the clients of the panes that had `ready`.
     pub(super) fn render_viewers(&mut self) {
         let ids: Vec<usize> = self
             .viewers
             .iter()
             .filter(|(_, viewer)| {
-                viewer.welcomed && viewer.ready && viewer.wants_frame && viewer.pool.has_formats()
+                viewer.welcomed && viewer.cells.is_some() && viewer.buffers.has_formats()
             })
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
-            self.render_to(id);
+            let shown = self.shown_panes(id);
+            self.forget_hidden(id, &shown);
+            for (workspace, tab, local, pane) in shown {
+                self.render_to(id, (workspace, tab, local), pane);
+            }
+        }
+        let time = self.now();
+        for pane in std::mem::take(&mut self.callbacks) {
+            let Some((workspace, tab, local)) = self.find_pane(pane) else {
+                continue;
+            };
+            if let Some(toplevel) = self.workspaces[workspace].tabs[tab].toplevel(local) {
+                send_frames_surface_tree(toplevel.wl_surface(), time);
+                for (popup, _) in popups_over(toplevel.wl_surface()) {
+                    send_frames_surface_tree(popup.wl_surface(), time);
+                }
+            }
         }
     }
 
-    fn render_to(&mut self, id: usize) {
+    /// Forget the idle buffers of the panes viewer `id` no longer shows.
+    fn forget_hidden(&mut self, id: usize, shown: &[(usize, usize, usize, u32)]) {
         let Some(viewer) = self.viewers.get_mut(&id) else {
             return;
         };
+        let outbox = &mut viewer.outbox;
+        viewer.pools.retain(|pane, pool| {
+            if shown.iter().any(|&(.., shown)| shown == *pane) {
+                return true;
+            }
+            pool.forget_stale(None, outbox);
+            !pool.is_empty()
+        });
+    }
+
+    /// Render pane `pane` for viewer `id`, when the viewer is ready for it
+    /// and it changed since the viewer's last frame of it.
+    fn render_to(&mut self, id: usize, (workspace, tab, local): (usize, usize, usize), pane: u32) {
+        let changed = self.changed.get(&pane).copied().unwrap_or(0);
+        let Some(size) = self.pane_size(workspace, tab, local) else {
+            return;
+        };
+        let Some(viewer) = self.viewers.get_mut(&id) else {
+            return;
+        };
+        let Some(pool) = viewer.pools.get_mut(&pane) else {
+            return;
+        };
+        if !pool.ready || pool.rendered.is_some_and(|rendered| rendered >= changed) {
+            return;
+        }
+        pool.forget_stale(Some(size), &mut viewer.outbox);
         let Some((buffer, mut dmabuf)) =
-            viewer
-                .pool
-                .slot(self.size, &mut self.gpu, &mut viewer.outbox)
+            pool.slot(size, &mut self.gpu, &mut viewer.buffers, &mut viewer.outbox)
         else {
             return;
         };
-        let shown = viewer.workspace;
-        let workspace = self.workspace_index(shown).unwrap_or(0);
-        let (fence, animating) = match self.render(&mut dmabuf, workspace) {
-            Ok(rendered) => rendered,
+        let fence = match self.render_pane(&mut dmabuf, workspace, tab, local) {
+            Ok(fence) => fence,
             Err(error) => {
                 if !self.render_failing {
-                    eprintln!("decade: rendering a frame failed: {error}");
+                    eprintln!("decade: rendering a pane failed: {error}");
                     self.render_failing = true;
                 }
                 return;
             }
         };
         self.render_failing = false;
-        self.workspaces[workspace]
-            .router
-            .agents
-            .shown(Instant::now());
         let Some(viewer) = self.viewers.get_mut(&id) else {
             return;
         };
-        viewer.pool.lend(buffer);
-        viewer.ready = false;
-        viewer.wants_frame = animating;
-        let _ = viewer.outbox.push_server_message(ServerMessage::Frame {
-            pane: 0,
+        let Some(pool) = viewer.pools.get_mut(&pane) else {
+            return;
+        };
+        pool.lend(buffer);
+        pool.ready = false;
+        pool.rendered = Some(changed);
+        let frame = ServerMessage::Frame {
+            pane,
             id: buffer,
             fence,
-        });
+        };
+        let _ = viewer.outbox.push_server_message(frame);
     }
 
     pub(super) fn send_cursor(&mut self, id: usize) {
@@ -545,9 +632,13 @@ pub(super) struct Viewer {
     pub(super) logical: (u32, u32),
     pub(super) scale: u32,
 
-    pub(super) pool: Pool,
-    pub(super) ready: bool,
-    pub(super) wants_frame: bool,
+    /// The viewer's cell size and pane area, once `cells` has arrived.
+    pub(super) cells: Option<Cells>,
+    pub(super) buffers: Buffers,
+
+    /// The buffers of each pane the viewer shows or still holds, by the
+    /// pane's socket id.
+    pub(super) pools: HashMap<u32, Pool>,
     pub(super) keys: Vec<u32>,
     pub(super) buttons: Vec<u32>,
     pub(super) workspace: u32,
@@ -561,6 +652,19 @@ pub(super) struct Viewer {
     /// The tabs to send the viewer at the next sync whether or not they
     /// changed.
     pub(super) resend: Vec<u32>,
+}
+
+/// The size of a cell of the viewer's grid and of the area the panes
+/// share, as `cells` carries them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Cells {
+    /// One cell, in physical pixels.
+    pub(super) width: u32,
+    pub(super) height: u32,
+
+    /// The pane area, in cells.
+    pub(super) columns: u32,
+    pub(super) rows: u32,
 }
 
 /// Record a key or button as held or let go.
@@ -589,13 +693,24 @@ fn out_of_range(message: &ViewerMessage) -> Option<&'static str> {
             height,
             scale,
         } => size_fits(*width, *height, *scale),
+        ViewerMessage::Cells {
+            width,
+            height,
+            columns,
+            rows,
+        } => {
+            (1..=MAX_CELL).contains(width)
+                && (1..=MAX_CELL).contains(height)
+                && (1..=MAX_LOGICAL).contains(columns)
+                && (1..=MAX_LOGICAL).contains(rows)
+        }
         ViewerMessage::Key { keycode, .. } => *keycode <= MAX_KEYCODE,
         ViewerMessage::Keys { keycodes, .. } => {
             keycodes.iter().all(|&keycode| keycode <= MAX_KEYCODE)
         }
         _ => true,
     };
-    (!fits).then_some("a size, scale or keycode is out of range")
+    (!fits).then_some("a size, scale, cell or keycode is out of range")
 }
 
 #[cfg(test)]
@@ -603,7 +718,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sizes_scales_and_keycodes_past_their_limits_are_out_of_range() {
+    fn sizes_scales_cells_and_keycodes_past_their_limits_are_out_of_range() {
         let resize = |width, height, scale| ViewerMessage::Resize {
             width,
             height,
@@ -627,5 +742,17 @@ mod tests {
             keycodes: vec![30, u32::MAX],
         };
         assert!(out_of_range(&keys).is_some());
+        let cells = |width, height, columns, rows| ViewerMessage::Cells {
+            width,
+            height,
+            columns,
+            rows,
+        };
+        assert!(out_of_range(&cells(9, 18, 200, 58)).is_none());
+        assert!(out_of_range(&cells(MAX_CELL, MAX_CELL, MAX_LOGICAL, MAX_LOGICAL)).is_none());
+        assert!(out_of_range(&cells(0, 18, 200, 58)).is_some());
+        assert!(out_of_range(&cells(9, MAX_CELL + 1, 200, 58)).is_some());
+        assert!(out_of_range(&cells(9, 18, 0, 58)).is_some());
+        assert!(out_of_range(&cells(9, 18, 200, MAX_LOGICAL + 1)).is_some());
     }
 }

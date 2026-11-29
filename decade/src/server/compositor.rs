@@ -22,7 +22,6 @@ use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::ImportDma;
-use smithay::backend::renderer::gles::{GlesPixelProgram, GlesRenderer, UniformName, UniformType};
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::desktop::{
     PopupGrab, PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy,
@@ -50,7 +49,7 @@ use smithay::utils::{
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
     CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, TraversalAction,
-    with_states, with_surface_tree_downward,
+    get_parent, with_states, with_surface_tree_downward,
 };
 use smithay::wayland::dmabuf::{
     DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier,
@@ -76,68 +75,40 @@ use smithay::{
 
 use decade_ui::CellRect;
 
-use crate::chrome::context_menu::{self, Command, Place};
-use crate::chrome::frame::{self, Group, Hit};
-use crate::chrome::menu::{Action, Menu, Outcome};
-use crate::chrome::panel::Panel;
-use crate::chrome::picker::{Grid, Picker};
-use crate::chrome::rename::Named;
+use crate::chrome::frame::Group;
 use crate::chrome::settings::{self, Settings};
 use crate::control::{self, viewer_socket_path};
 use crate::files;
 use crate::gpu::Gpu;
-use crate::server::apps;
 use crate::server::children::{Children, restore_dir};
-use crate::server::chrome::text::Text;
 use crate::server::clients::{self, Client as PaneClient};
 use crate::server::mcp;
 use crate::server::proc;
 use crate::server::save::{self, TerminalTab};
-use crate::server::workspace::{self, Layout, Pane, PaneAction, Workspace};
+use crate::server::workspace::{self, Layout, Pane, Workspace};
 use crate::wire::OUTBOX_RETRY;
-use decade_channel::{AgentState, Restore};
-use decade_ui::BarButton;
-use decade_ui::overlay::{ContextMenu, NameField};
+use decade_channel::Restore;
 
-use input::{Repeat, SidebarDrag};
+use input::Repeat;
 use selection::Offered;
-use viewers::Viewer;
+use viewers::{Cells, Viewer};
 
 const REFRESH_MILLIHERTZ: i32 = 60_000;
-const PICKER_TICK: Duration = Duration::from_millis(500);
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 const AGE_EVERY: Duration = Duration::from_secs(60);
 
-/// How often a frame is drawn while a point pulses, about 30 a second.
-const PULSE_EVERY: Duration = Duration::from_millis(33);
-/// A viewer that shows a point only as a card or tile draws one pulse tick
-/// in this many, about 10 frames a second.
-const CARD_PULSE_TICKS: u32 = 3;
-
-/// The box or grid drawn over the workspace that takes the keys while it is open.
-enum Overlay {
-    Menu(Menu),
-    Context(ContextMenu<Command>),
-    Rename {
-        field: NameField<Action>,
-        named: Named,
-
-        /// The tab that was on screen when the field opened.
-        tab: usize,
-    },
-    Panel(Panel),
-    Picker {
-        picker: Picker,
-
-        /// The timer that sends frame callbacks to hidden workspaces.
-        tick: Option<RegistrationToken>,
-    },
-}
+/// The cells panes are sized from until a viewer sends its own, a 1920 by
+/// 1080 window of 10 by 20 pixel cells.
+const DEFAULT_CELLS: Cells = Cells {
+    width: 10,
+    height: 20,
+    columns: 192,
+    rows: 54,
+};
 
 pub struct State {
     repeat: Repeat,
-    repeating: Option<(u32, RegistrationToken)>,
     compositor_state: CompositorState,
     xdg_shell_state: XdgShellState,
     shm_state: ShmState,
@@ -155,6 +126,18 @@ pub struct State {
     gpu: Gpu,
     size: Size<i32, Physical>,
     viewers: HashMap<usize, Viewer>,
+
+    /// The active viewer's cell size and pane area, which every pane is
+    /// sized from.
+    cells: Cells,
+
+    /// The change stamp of each pane's last commit or resize, by socket id.
+    changed: HashMap<u32, u64>,
+    next_change: u64,
+
+    /// The panes whose clients get their frame callbacks after this turn's
+    /// frames, as a viewer was ready for them.
+    callbacks: Vec<u32>,
     next_viewer: usize,
     active: Option<usize>,
     render_failing: bool,
@@ -165,7 +148,6 @@ pub struct State {
     sockets: HashMap<usize, channels::Socket>,
     next_client: usize,
     children: Children,
-    text: Text,
     workspaces: Vec<Workspace>,
     next_workspace: u32,
 
@@ -204,8 +186,6 @@ pub struct State {
 
     /// The grab the last popup to ask for one was given.
     popup_grab: Option<PopupGrab<State>>,
-    rounded: GlesPixelProgram,
-    overlay: Option<Overlay>,
     sidebar_open: bool,
     settings: Settings,
     settings_path: Option<PathBuf>,
@@ -217,24 +197,7 @@ pub struct State {
 
     /// The buttons sent to clients as pressed and not yet released.
     forwarded: Vec<u32>,
-    sidebar_drag: Option<SidebarDrag>,
 
-    /// Whether the Ctrl bar is shown on the workspace on screen.
-    bar: bool,
-    hover: Option<(usize, BarButton<PaneAction>)>,
-
-    /// The pane and index of the pane tab under the pointer.
-    tab_hover: Option<(usize, usize)>,
-
-    /// The top bar or sidebar item under the pointer.
-    frame_hover: Option<Hit>,
-
-    /// When the last left press on a name was, and what it named.
-    last_name_press: Option<(Instant, Named)>,
-    ctrl_timer: Option<RegistrationToken>,
-
-    /// The timer that draws frames while a point pulses.
-    pulse_timer: Option<RegistrationToken>,
     scale: f64,
     start: Instant,
 }
@@ -248,7 +211,7 @@ pub fn run() {
     let display: Display<State> = Display::new().unwrap();
     let dh = display.handle();
 
-    let mut gpu = match Gpu::open() {
+    let gpu = match Gpu::open() {
         Ok(gpu) => gpu,
         Err(error) => {
             eprintln!("decade: no GPU to render on: {error}");
@@ -256,7 +219,6 @@ pub fn run() {
         }
     };
     let dmabuf_state = dmabuf_global(&gpu, &dh);
-    let rounded = rounded_shader(&mut gpu.renderer);
     let size: Size<i32, Physical> = (1920, 1080).into();
     let scale = 1.0;
     let output = output(&dh, size, scale);
@@ -286,7 +248,6 @@ pub fn run() {
         .unwrap();
     let mut state = State {
         repeat,
-        repeating: None,
         compositor_state: CompositorState::new::<State>(&dh),
         xdg_shell_state: XdgShellState::new::<State>(&dh),
         shm_state: ShmState::new::<State>(&dh, vec![]),
@@ -302,6 +263,10 @@ pub fn run() {
         gpu,
         size,
         viewers: HashMap::new(),
+        cells: DEFAULT_CELLS,
+        changed: HashMap::new(),
+        next_change: 0,
+        callbacks: Vec::new(),
         next_viewer: 0,
         active: None,
         render_failing: false,
@@ -312,8 +277,6 @@ pub fn run() {
         sockets: HashMap::new(),
         next_client: 0,
         children: Children::new(socket_name, runtime, mcp),
-        text: Text::new(&settings, scale),
-        rounded,
         next_workspace: 0,
         workspaces: Vec::new(),
         groups: Vec::new(),
@@ -331,7 +294,6 @@ pub fn run() {
         unplaced: Vec::new(),
         popups: PopupManager::default(),
         popup_grab: None,
-        overlay: None,
         sidebar_open: true,
         settings,
         settings_path,
@@ -339,14 +301,6 @@ pub fn run() {
         save_due: None,
         pointer: (0.0, 0.0).into(),
         forwarded: Vec::new(),
-        sidebar_drag: None,
-        bar: false,
-        hover: None,
-        tab_hover: None,
-        frame_hover: None,
-        last_name_press: None,
-        ctrl_timer: None,
-        pulse_timer: None,
         scale,
         start: Instant::now(),
     };
@@ -369,9 +323,8 @@ pub fn run() {
             expired |= shown.router.agents.expire(now);
             expired |= shown.router.agents.settle(now);
         }
-        let reported = (state.workspaces.iter()).any(|shown| !shown.router.agents.list.is_empty());
-        if expired || state.sidebar_open && reported {
-            state.request_redraw();
+        if expired {
+            state.chrome_changed();
         }
         TimeoutAction::ToDuration(AGE_EVERY)
     });
@@ -420,20 +373,6 @@ fn dmabuf_global(gpu: &Gpu, dh: &DisplayHandle) -> DmabufState {
         }
     }
     dmabuf_state
-}
-
-fn rounded_shader(renderer: &mut GlesRenderer) -> GlesPixelProgram {
-    renderer
-        .compile_custom_pixel_shader(
-            include_str!("rounded.frag"),
-            &[
-                UniformName::new("fill", UniformType::_4f),
-                UniformName::new("border", UniformType::_4f),
-                UniformName::new("radius", UniformType::_1f),
-                UniformName::new("border_width", UniformType::_1f),
-            ],
-        )
-        .expect("the rounded rect shader compiles")
 }
 
 fn output(dh: &DisplayHandle, size: Size<i32, Physical>, scale: f64) -> Output {
@@ -782,9 +721,17 @@ impl State {
         self.workspaces[self.current()].tab()
     }
 
-    fn tab_mut(&mut self) -> &mut workspace::Tab {
-        let current = self.current();
-        self.workspaces[current].tab_mut()
+    /// The workspace, tab and id of the pane whose client draws `surface`,
+    /// as its toplevel, one of its popups or a subsurface of either.
+    fn pane_of_any_surface(&self, surface: &WlSurface) -> Option<(usize, usize, usize)> {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        if let Some(popup) = self.popups.find_popup(&root) {
+            root = find_popup_root_surface(&popup).ok()?;
+        }
+        self.pane_of_surface(&root)
     }
 
     /// The workspace, tab and id of the pane showing `surface`.
@@ -817,19 +764,13 @@ impl State {
         self.schedule_save();
     }
 
-    fn new_workspace(&mut self, cwd: PathBuf) {
-        let id = self.add_workspace(cwd);
-        self.send_workspace_list();
-        self.show_on_active(id);
-    }
-
     fn change_directory(&mut self, id: u32, cwd: PathBuf) {
         let Some(index) = self.workspace_index(id) else {
             return;
         };
         self.workspaces[index].change_directory(cwd, Instant::now());
         self.schedule_save();
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     fn close_workspace(&mut self, id: u32) {
@@ -982,222 +923,7 @@ impl State {
         if self.active.is_some_and(|active| moved.contains(&active)) {
             self.workspace_shown();
         }
-        self.request_redraw();
-    }
-
-    fn picker_grid(&self) -> Grid {
-        let size = decade_ui::Size {
-            width: self.size.w,
-            height: self.size.h,
-        };
-        Grid::new(
-            self.workspaces.len() + 1,
-            size,
-            self.text.fonts.chrome.cell_height as i32,
-        )
-    }
-
-    fn workspace_ids(&self) -> Vec<u32> {
-        self.workspaces.iter().map(|known| known.id).collect()
-    }
-
-    fn open_picker(&mut self) {
-        if matches!(self.overlay, Some(Overlay::Picker { .. })) {
-            return;
-        }
-        let tick =
-            self.loop_handle
-                .insert_source(Timer::from_duration(PICKER_TICK), |_, _, state| {
-                    state.tick_hidden();
-                    TimeoutAction::ToDuration(PICKER_TICK)
-                });
-        self.overlay = Some(Overlay::Picker {
-            picker: Picker::new(self.current()),
-            tick: tick.ok(),
-        });
-        self.tick_hidden();
-    }
-
-    fn close_overlay(&mut self) {
-        if let Some(Overlay::Picker {
-            tick: Some(token), ..
-        }) = self.overlay.take()
-        {
-            self.loop_handle.remove(token);
-        }
-        self.request_redraw();
-    }
-
-    fn tick_hidden(&mut self) {
-        let time = self.now();
-        for workspace in &self.workspaces {
-            let shown = self
-                .viewers
-                .values()
-                .any(|viewer| viewer.welcomed && viewer.workspace == workspace.id);
-            if shown {
-                continue;
-            }
-            let tab = workspace.tab();
-            for pane in &tab.layout.panes {
-                if let Some(toplevel) = tab.toplevel(pane.id) {
-                    send_frames_surface_tree(toplevel.wl_surface(), time);
-                }
-            }
-        }
-        self.request_redraw();
-    }
-
-    fn act(&mut self, outcome: Outcome) {
-        match outcome {
-            Outcome::Open => {}
-            Outcome::Close => self.close_overlay(),
-            Outcome::Run(action) => {
-                self.close_overlay();
-                self.run_action(action);
-            }
-            Outcome::Apply(action) => self.run_action(action),
-        }
-        if let Some(Overlay::Picker { picker, .. }) = &mut self.overlay {
-            picker.clamp(self.workspaces.len() + 1);
-        }
-        self.request_redraw();
-    }
-
-    fn run_action(&mut self, action: Action) {
-        match action {
-            Action::Launch(argv) => self.launch(self.current(), &argv),
-            Action::Settings => self.overlay = Some(Overlay::Panel(Panel::new())),
-            Action::NewWorkspace(cwd) => self.new_workspace(cwd),
-            Action::ChangeDirectory { workspace, cwd } => self.change_directory(workspace, cwd),
-            Action::CloseWorkspace(id) => self.close_workspace(id),
-            Action::CloseTab { workspace, tab } => self.close_tab(workspace, tab),
-            Action::ShowWorkspace(id) => self.show_on_active(id),
-            Action::StartNewWorkspace => self.start_new_workspace(),
-            Action::MoveWorkspace { from, to } => {
-                let moved = self.workspaces.remove(from);
-                self.workspaces.insert(to, moved);
-                self.send_workspace_list();
-            }
-            Action::ChangeSettings(settings) => {
-                let before = std::mem::replace(&mut self.settings, settings);
-                self.settings_changed(before);
-            }
-            Action::Command(command) => self.run_command(command),
-            Action::Rename => self.apply_rename(),
-        }
-    }
-
-    fn run_command(&mut self, command: Command) {
-        match command {
-            Command::Pin(id) => self.toggle_pin(id),
-            Command::Zoom(id) => self.toggle_zoom(id),
-            Command::Scratch(id) => self.toggle_scratch(id),
-            Command::Captures(id) => self.toggle_captures(id),
-            Command::Input(id) => self.toggle_input(id),
-            Command::Clear(id) => {
-                if let Some(index) = self.workspace_index(id) {
-                    self.clear_agents(index);
-                }
-            }
-            Command::Rename(named) => self.open_rename(named),
-            Command::NewGroup => self.open_rename(Named::NewGroup),
-            Command::DeleteGroup(id) => self.delete_group(id),
-            Command::MoveToGroup { workspace, group } => self.move_to_group(workspace, group),
-            Command::ChangeDirectory(id) => {
-                if let Some(index) = self.workspace_index(id) {
-                    let name = self.workspaces[index].name.clone();
-                    self.open_palette();
-                    if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-                        menu.start_change_directory(id, &name);
-                    }
-                }
-            }
-            Command::CloseWorkspace(id) => self.close_workspace(id),
-            Command::Sleep(id) => self.sleep_workspace(id),
-            Command::Wake(id) => self.wake_workspace(id),
-            Command::SleepGroup(group) => {
-                for id in self.members(group) {
-                    self.sleep_workspace(id);
-                }
-            }
-            Command::WakeGroup(group) => {
-                for id in self.members(group) {
-                    self.wake_workspace(id);
-                }
-            }
-        }
-    }
-
-    /// Turn the name of `named`, on the workspace and tab on screen, into
-    /// a text field where the name is drawn.
-    fn open_rename(&mut self, named: Named) {
-        let current = self.current();
-        let shown = &self.workspaces[current];
-        let frame = self.frame(current);
-        let font = &self.text.fonts.chrome;
-        let cell = (font.cell_width as i32, font.cell_height as i32);
-        let place = match named {
-            Named::Workspace(id) => (self.workspaces.iter())
-                .find(|workspace| workspace.id == id)
-                .zip(frame.workspace_name_at(id))
-                .map(|(workspace, at)| (workspace.name.clone(), at)),
-            Named::Tab(index) => (frame.tabs.get(index))
-                .zip(frame.tab_name_at(index))
-                .map(|(tab, at)| (tab.label.clone(), at)),
-            Named::Group(id) => (self.groups.iter())
-                .find(|group| group.id == id)
-                .zip(frame.group_name_at(id))
-                .map(|(group, at)| (group.name.clone(), at)),
-            Named::NewGroup => Some((String::new(), frame.new_group_at())),
-            Named::Pane(id) => {
-                let layout = shown.layout();
-                (layout.pane(id))
-                    .zip(layout.name_cell(id))
-                    .map(|(pane, (column, row, room))| {
-                        let at = (column as i32 * cell.0, row as i32 * cell.1);
-                        (pane.name.clone(), (at, room as i32))
-                    })
-            }
-        };
-        let Some((name, (at, room))) = place else {
-            return;
-        };
-        let window = (self.size.w, self.size.h);
-        let title = named.title().to_string();
-        let field = NameField::open(title, name, Action::Rename, at, room, cell, window);
-        let tab = shown.active_tab;
-        self.close_overlay();
-        self.overlay = Some(Overlay::Rename { field, named, tab });
-        self.request_redraw();
-    }
-
-    /// Give what the open name field names the name typed in it, or keep
-    /// the field open with the reason the name was refused.
-    fn apply_rename(&mut self) {
-        let Some(Overlay::Rename { field, named, tab }) = &self.overlay else {
-            return;
-        };
-        let (named, tab, name) = (*named, *tab, field.text.clone());
-        let current = self.current();
-        let renamed = match named {
-            Named::Workspace(id) => self.rename_workspace(id, &name),
-            Named::Tab(index) => self.workspaces[current].rename_tab(index, &name),
-            Named::Pane(id) => self.workspaces[current].rename_pane(tab, id, &name),
-            Named::Group(id) => self.rename_group(id, &name),
-            Named::NewGroup => self.add_group(&name),
-        };
-        match renamed {
-            Ok(()) => {
-                self.close_overlay();
-                self.schedule_save();
-            }
-            Err(reason) => {
-                if let Some(Overlay::Rename { field, .. }) = &mut self.overlay {
-                    field.error = Some(reason);
-                }
-            }
-        }
+        self.chrome_changed();
     }
 
     fn rename_workspace(&mut self, id: u32, name: &str) -> Result<(), String> {
@@ -1210,38 +936,7 @@ impl State {
         Ok(())
     }
 
-    /// Open the menu for `place` at the pointer, when it has entries.
-    fn open_context_menu(&mut self, place: Place) {
-        let pointer = self.pointer.to_physical(self.scale).to_i32_round();
-        let font = &self.text.fonts.chrome;
-        let Some(menu) = ContextMenu::open(
-            context_menu::entries(place, &self.groups),
-            (pointer.x, pointer.y),
-            (self.size.w, self.size.h),
-            (font.cell_width as i32, font.cell_height as i32),
-        ) else {
-            return;
-        };
-        self.close_overlay();
-        self.overlay = Some(Overlay::Context(menu));
-    }
-
     fn workspace_shown(&mut self) {
-        // the menu's entries name panes and state of the
-        // workspace and tab it was opened on
-        if matches!(
-            self.overlay,
-            Some(Overlay::Context(_) | Overlay::Rename { .. })
-        ) {
-            self.close_overlay();
-        }
-        self.sidebar_drag = None;
-        for tab in self.workspaces.iter_mut().flat_map(|shown| &mut shown.tabs) {
-            tab.layout.drag = None;
-        }
-        self.bar = false;
-        self.hover = None;
-        self.tab_hover = None;
         self.relayout_all();
         let focused = self.layout().focused;
         self.focus(focused);
@@ -1266,11 +961,9 @@ impl State {
 
     fn resized(&mut self, width: u32, height: u32, scale: f64) {
         self.size = (width as i32, height as i32).into();
-        self.forget_stale();
         let rescaled = scale != self.scale;
         if rescaled {
             self.scale = scale;
-            self.text = Text::new(&self.settings, scale);
             for client in (self.workspaces.iter())
                 .flat_map(|workspace| &workspace.tabs)
                 .flat_map(|tab| tab.clients.values())
@@ -1291,16 +984,28 @@ impl State {
         self.relayout_all();
     }
 
-    fn grid(&self) -> (u32, u32) {
-        (
-            self.size.w as u32 / self.text.fonts.chrome.cell_width,
-            self.size.h as u32 / self.text.fonts.chrome.cell_height,
+    /// The cells the panes share on the active viewer's grid.
+    fn pane_area(&self) -> CellRect {
+        CellRect {
+            column: 0,
+            row: 0,
+            columns: self.cells.columns,
+            rows: self.cells.rows,
+        }
+    }
+
+    /// The pixels the cells `rect` cover on the active viewer's grid.
+    fn px_rect(&self, rect: CellRect) -> Rectangle<i32, Physical> {
+        let (width, height) = (self.cells.width as i32, self.cells.height as i32);
+        Rectangle::new(
+            (rect.column as i32 * width, rect.row as i32 * height).into(),
+            (rect.columns as i32 * width, rect.rows as i32 * height).into(),
         )
     }
 
-    fn pane_area(&self) -> CellRect {
-        let (columns, rows) = self.grid();
-        frame::pane_area(columns, rows, self.sidebar_open)
+    /// The pixels pane `pane`'s client fills.
+    fn client_area(&self, pane: &Pane) -> Rectangle<i32, Physical> {
+        self.px_rect(pane.client_rect())
     }
 
     fn resize_layouts(&mut self) {
@@ -1312,59 +1017,6 @@ impl State {
         {
             tab.layout.resize(area);
         }
-    }
-
-    fn toggle_sidebar(&mut self) {
-        self.sidebar_open = !self.sidebar_open;
-        self.frame_hover = None;
-        self.resize_layouts();
-        self.relayout_all();
-        self.schedule_save();
-    }
-
-    fn frame_hit(&mut self, hit: Hit) {
-        match hit {
-            Hit::Show(id) => self.show_on_active(id),
-            Hit::Clear(id) => self.run_command(Command::Clear(id)),
-            Hit::Wake(id) => self.wake_workspace(id),
-            Hit::Group(id) => self.toggle_fold(id),
-            Hit::New => self.start_new_workspace(),
-            Hit::Palette => self.open_palette(),
-            Hit::Sidebar => self.toggle_sidebar(),
-            Hit::Tab(tab) => self.show_tab(self.current(), tab),
-            Hit::NewTab => self.new_tab(self.current()),
-            Hit::Next(state) => {
-                if let Some(id) = self.frame(self.current()).next_in(state) {
-                    self.show_on_active(id);
-                }
-            }
-        }
-        self.request_redraw();
-    }
-
-    fn open_palette(&mut self) {
-        let shown = &self.workspaces[self.current()];
-        let (id, name, tab) = (shown.id, shown.name.clone(), shown.active_tab);
-        let menu = Menu::new(apps::installed(), workspace::home(), id, &name, tab);
-        self.close_overlay();
-        self.overlay = Some(Overlay::Menu(menu));
-    }
-
-    fn start_new_workspace(&mut self) {
-        self.open_palette();
-        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.start_new_workspace();
-        }
-    }
-
-    fn forget_stale(&mut self) {
-        for viewer in self.viewers.values_mut() {
-            viewer.pool.forget_stale(self.size, &mut viewer.outbox);
-        }
-    }
-
-    fn relayout(&mut self) {
-        self.relayout_workspace(self.current());
     }
 
     fn relayout_all(&mut self) {
@@ -1405,11 +1057,11 @@ impl State {
         for (tab, id) in panes {
             self.configure(workspace, tab, id);
         }
-        self.request_redraw();
+        self.chrome_changed();
         self.schedule_save();
     }
 
-    fn configure(&self, workspace: usize, tab: usize, id: usize) {
+    fn configure(&mut self, workspace: usize, tab: usize, id: usize) {
         let shown = &self.workspaces[workspace];
         let entry = &shown.tabs[tab];
         let layout = &entry.layout;
@@ -1420,6 +1072,7 @@ impl State {
         if size.w <= 0 || size.h <= 0 {
             return;
         }
+        let changed = entry.info(id).id;
         let focused =
             workspace == self.current() && tab == shown.active_tab && layout.focused == id;
         for (index, client) in entry.clients_in(pane).enumerate() {
@@ -1452,6 +1105,7 @@ impl State {
             }
             self.replace_popups(toplevel.wl_surface());
         }
+        self.pane_changed(changed);
     }
 
     fn replace_popups(&self, toplevel: &WlSurface) {
@@ -1483,7 +1137,7 @@ impl State {
         let tab = self.workspaces[current].active_tab;
         self.configure(current, tab, previous);
         self.configure(current, tab, id);
-        self.request_redraw();
+        self.chrome_changed();
         self.schedule_save();
     }
 
@@ -1496,49 +1150,6 @@ impl State {
         self.workspaces[current].end_point_at(&name);
     }
 
-    /// Draw frames while any workspace's point pulses or a card in the
-    /// open sidebar breathes, and end points as they expire.
-    fn start_pulse(&mut self) {
-        if self.pulse_timer.is_some() {
-            return;
-        }
-        let timer = Timer::from_duration(PULSE_EVERY);
-        let mut tick = 0u32;
-        let token = self.loop_handle.insert_source(timer, move |_, _, state| {
-            let now = Instant::now();
-            let mut pulsing = state.breathing();
-            let mut steady = pulsing;
-            for shown in &mut state.workspaces {
-                pulsing |= shown.keep_point(now);
-                steady |= shown.keep_flash(now);
-            }
-            steady |= state.recording() || state.driving.is_some();
-            pulsing |= steady;
-            tick = tick.wrapping_add(1);
-            if steady || tick.is_multiple_of(CARD_PULSE_TICKS) {
-                state.request_redraw();
-            } else {
-                state.request_redraw_pointed();
-            }
-            if pulsing {
-                TimeoutAction::ToDuration(PULSE_EVERY)
-            } else {
-                state.pulse_timer = None;
-                TimeoutAction::Drop
-            }
-        });
-        self.pulse_timer = token.ok();
-    }
-
-    /// Whether a viewer shows the open sidebar with a card whose agent is
-    /// done or needs attention, which breathes.
-    fn breathing(&self) -> bool {
-        self.sidebar_open
-            && self.welcomed().next().is_some()
-            && (self.workspaces.iter())
-                .any(|shown| shown.router.agents.states().max() >= Some(AgentState::Done))
-    }
-
     /// Give pane `id` of tab `tab` of workspace `workspace` the focus,
     /// and the keyboard when the tab is the one on screen.
     fn focus_at(&mut self, workspace: usize, tab: usize, id: usize) {
@@ -1549,7 +1160,7 @@ impl State {
         let layout = &mut self.workspaces[workspace].tabs[tab].layout;
         if layout.pane(id).is_some() {
             layout.focused = id;
-            self.request_redraw();
+            self.chrome_changed();
             self.schedule_save();
         }
     }
@@ -1577,16 +1188,6 @@ impl State {
         }
         let cwd = (shown.tabs[tab].info(id).cwd.clone()).unwrap_or_else(|| shown.cwd.clone());
         self.spawn_pane_tab(workspace, tab, id, &cwd, None);
-    }
-
-    /// Show tab `index` of the pane in the current workspace's active tab.
-    fn show_pane_tab(&mut self, id: usize, index: usize) {
-        let Some(pane) = self.layout_mut().pane_mut(id) else {
-            return;
-        };
-        if pane.show(index) {
-            self.focus(id);
-        }
     }
 
     /// Add a tab with a terminal to workspace `workspace`, and show it.
@@ -1686,23 +1287,12 @@ impl State {
         }
     }
 
-    fn settings_changed(&mut self, before: Settings) {
+    fn settings_changed(&mut self) {
         if let Some(path) = &self.settings_path
             && let Err(error) = settings::save(path, &self.settings)
         {
             eprintln!("decade: could not write {}: {error}", path.display());
         }
-        let fonts = (self.settings.font_size, self.settings.palette_size);
-        if fonts != (before.font_size, before.palette_size) {
-            self.text = Text::new(&self.settings, self.scale);
-            self.resize_layouts();
-            self.relayout_all();
-        }
-    }
-
-    fn toggle_zoom(&mut self, id: usize) {
-        self.layout_mut().toggle_zoom(id);
-        self.relayout();
     }
 
     /// Pin pane `id` of tab `tab` of workspace `workspace` to wait for
@@ -1722,7 +1312,7 @@ impl State {
             entry.pin(id, app_id);
         }
         self.workspaces[workspace].mark_panes();
-        self.request_redraw();
+        self.chrome_changed();
         self.schedule_save();
     }
 
@@ -1740,23 +1330,8 @@ impl State {
         let name = pane.name.clone();
         shown.toggle_scratch(&name);
         self.prune(workspace, tab, id);
-        self.request_redraw();
+        self.chrome_changed();
         self.schedule_save();
-    }
-
-    fn toggle_pin(&mut self, id: usize) {
-        let pinned = self.tab().info.get(&id).is_some_and(|info| info.pinned);
-        let (current, tab) = (self.current(), self.tab_index());
-        self.set_pinned(current, tab, id, !pinned);
-    }
-
-    fn toggle_scratch(&mut self, id: usize) {
-        let Some(pane) = self.layout().pane(id) else {
-            return;
-        };
-        let scratched = self.workspaces[self.current()].is_scratch(pane);
-        let (current, tab) = (self.current(), self.tab_index());
-        self.set_scratch(current, tab, id, !scratched);
     }
 
     /// The index of the active tab of the workspace on screen.
@@ -1765,7 +1340,7 @@ impl State {
     }
 
     fn client_geometry(&self, pane: &Pane) -> (Point<i32, Logical>, Size<i32, Logical>) {
-        let rect = self.text.px_rect(pane.client_rect());
+        let rect = self.client_area(pane);
         (
             rect.loc.to_f64().to_logical(self.scale).to_i32_round(),
             rect.size.to_f64().to_logical(self.scale).to_i32_round(),
@@ -1931,7 +1506,9 @@ impl CompositorHandler for State {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<State>(surface);
-        self.request_redraw();
+        if let Some((workspace, tab, id)) = self.pane_of_any_surface(surface) {
+            self.pane_changed(self.workspaces[workspace].tabs[tab].info(id).id);
+        }
         self.finish_captures(surface, false);
         self.popups.commit(surface);
         self.popups.cleanup();
@@ -2039,7 +1616,7 @@ impl XdgShellHandler for State {
         if !pane.tabs.is_empty() {
             self.configure(workspace, tab, id);
             self.refocus(workspace, tab);
-            self.request_redraw();
+            self.chrome_changed();
             return;
         }
         let scratch = (shown.scratch.iter()).position(|scratch| scratch.pane == pane.name);

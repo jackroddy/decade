@@ -163,17 +163,18 @@ impl State {
                 let mut settings = self.settings;
                 settings.follow_pointer = follow_pointer;
                 settings.side_buttons = side_buttons;
-                let before = std::mem::replace(&mut self.settings, settings);
-                self.settings_changed(before);
+                self.settings = settings;
+                self.settings_changed();
             }
             ViewerMessage::Sidebar { open } => {
                 if open != self.sidebar_open {
-                    self.toggle_sidebar();
+                    self.sidebar_open = open;
+                    self.schedule_save();
                 }
             }
             _ => return,
         }
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// The index of the workspace the socket's `id` names.

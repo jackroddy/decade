@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use decade_ui::Driven;
 use smithay::backend::input::KeyState;
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
@@ -9,7 +8,6 @@ use smithay::utils::{Logical, Physical, Point, Rectangle};
 
 use crate::server::drive::{self, Event, Input, Script};
 use crate::server::mcp;
-use crate::server::workspace;
 
 use super::State;
 use super::screenshot::Asker;
@@ -19,9 +17,6 @@ const KEY_ESC: u32 = 1;
 
 /// The evdev Ctrl, Shift, Alt and Super keys, left and right.
 const MODIFIERS: [u32; 8] = [29, 97, 42, 54, 56, 100, 125, 126];
-
-/// The glyph of the driven tag, `md-robot` in the Nerd Font.
-const ICON: char = '\u{f06a9}';
 
 /// The longest decade goes between checks that the driven pane is still
 /// on screen, during a wait.
@@ -202,9 +197,6 @@ impl State {
         for button in self.forwarded.clone() {
             self.forward_button(button, false, time);
         }
-        if self.overlay.is_some() {
-            self.close_overlay();
-        }
         self.dismiss_popups();
         self.block_input();
         self.release_held_keys(time);
@@ -245,8 +237,7 @@ impl State {
             locks: Vec::new(),
             sync: None,
         });
-        self.start_pulse();
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// `script` ready to play in pane `pane`, or why it cannot.
@@ -401,8 +392,8 @@ impl State {
         };
         self.focus(focused);
         self.sync_after_drive(driving.sync, &driving.locks, time);
-        self.pointer_moved(driving.person, time);
-        self.request_redraw();
+        self.agent_motion(driving.person, time);
+        self.chrome_changed();
         let text = format!(
             "played {} of {} steps in pane {} over {:.1} s; {reason}",
             driving.done,
@@ -467,20 +458,6 @@ impl State {
         Some(current.unwrap_or(&driving.pane))
     }
 
-    /// The driven pane of workspace `workspace`'s shown tab, how long the
-    /// script has played, and the driven tag's text.
-    pub(super) fn driven_mark(&self, workspace: usize) -> Option<(usize, Duration, String)> {
-        let driving = self.driving.as_ref()?;
-        let shown = &self.workspaces[workspace];
-        (driving.workspace == shown.id && driving.tab == shown.active_tab).then(|| {
-            (
-                driving.pane_id,
-                driving.started.elapsed(),
-                driving.label.clone(),
-            )
-        })
-    }
-
     /// The workspace, tab and pane an agent's script plays in, when it
     /// started and the driven tag's text.
     pub(super) fn driven(&self) -> Option<(u32, usize, usize, Instant, &str)> {
@@ -498,15 +475,5 @@ impl State {
     fn on_active_viewer(&self, id: u32) -> bool {
         (self.active.and_then(|viewer| self.viewers.get(&viewer)))
             .is_some_and(|viewer| viewer.workspace == id)
-    }
-}
-
-/// The driven tag and outline of a pane `elapsed` into its script.
-pub(super) fn driven(pane: usize, elapsed: Duration, label: &str) -> Driven<'_> {
-    Driven {
-        pane,
-        strength: workspace::pulse(elapsed),
-        icon: ICON,
-        label,
     }
 }

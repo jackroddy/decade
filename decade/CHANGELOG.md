@@ -191,6 +191,20 @@ command line and what the tool writes.
 
 ### Changed
 
+- The viewer socket speaks version 2 of `docs/viewer.md`. The server
+  refuses a viewer that offers version 1. The server renders each pane's
+  client and its popups into a buffer of its own, at the pane's size,
+  and draws no chrome. It sends viewers the state the chrome is drawn
+  from and applies the commands they send back. A viewer routes the
+  person's input and forwards each event to the pane it lands on. The
+  viewer that `decade` starts with no arguments cannot show these
+  buffers. A viewer built on una replaces it.
+- A screenshot, and each frame of a recording, is the pane's client
+  rendered on its own. Before, decade cut the pane out of a render of
+  the whole window.
+- `decade script` sends `ready` for each pane of the tab it is shown,
+  and `shot` saves the newest frame of the focused pane. `move`, `click`
+  and `drag` take positions in the focused pane's pixels.
 - A capture asked for while the dialog is up for another is refused with
   "decade is already asking the person about another capture". Before,
   the reason said "screenshot".
@@ -268,6 +282,12 @@ command line and what the tool writes.
   the sidebar. Its card in the open sidebar is one row: the name and the
   disc with the sleep mark, with no stripe. Clicking the disc still
   wakes it. The closed sidebar's tiles are unchanged.
+
+### Removed
+
+- The camera flash and the white layer over a pane after a capture.
+- The server's pointer move, which put the host's pointer in the middle
+  of a pane a chord focused.
 
 ## [0.2.0] - 2026-11-12
 

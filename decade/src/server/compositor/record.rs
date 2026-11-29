@@ -7,7 +7,6 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
 
 use decade_channel::{Error, Format, Notify, Record, Recorded, Reply};
-use decade_ui::Recording as Marks;
 use serde_json::Value;
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
@@ -15,10 +14,10 @@ use smithay::utils::{Physical, Rectangle};
 
 use crate::files;
 use crate::record::{format_for, summary};
-use crate::server::{mcp, scratch, workspace};
+use crate::server::{mcp, scratch};
 
 use super::State;
-use super::screenshot::{Asker, crop};
+use super::screenshot::Asker;
 
 /// The longest an mp4 recording runs.
 const MP4_LIMIT: Duration = Duration::from_secs(5 * 60);
@@ -53,12 +52,6 @@ const QUEUE: usize = 2;
 
 /// The lines of ffmpeg's stderr an error carries.
 const STDERR_LINES: usize = 20;
-
-/// The glyph of the recording tag, `md-record_rec` in the Nerd Font.
-const ICON: char = '\u{f044b}';
-
-/// How long the recording icon stays lit, and then dark.
-const BLINK: Duration = Duration::from_millis(500);
 
 /// The pointer drawn into the frames at scale 1, its tip at the top left:
 /// `#` is its black edge, `.` its white fill.
@@ -468,8 +461,7 @@ impl State {
             shown,
             ended: None,
         });
-        self.start_pulse();
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// Whether a viewer shows workspace `id`.
@@ -572,8 +564,7 @@ impl State {
             .pane_px(workspace, tab, pane_id)
             .ok_or("the pane has no room to draw")?;
         self.send_frames_to(workspace, tab, pane_id);
-        let rgba = self.render_plain(workspace)?;
-        let mut frame = crop(&rgba, self.size.w, rect);
+        let (mut frame, _) = self.render_capture(workspace, tab, pane_id)?;
         let (width, height) = (rect.size.w as usize, rect.size.h as usize);
         let shows = (self.active.and_then(|id| self.viewers.get(&id)))
             .is_some_and(|viewer| viewer.workspace == self.workspaces[workspace].id);
@@ -599,9 +590,7 @@ impl State {
         id: usize,
     ) -> Option<Rectangle<i32, Physical>> {
         let pane = self.workspaces[workspace].tabs.get(tab)?.layout.pane(id)?;
-        let rect = self.text.px_rect(pane.client_rect());
-        rect.intersection(Rectangle::from_size(self.size))
-            .filter(|rect| !rect.is_empty())
+        Some(self.client_area(pane)).filter(|rect| !rect.is_empty())
     }
 
     /// Let the windows of pane `id` of tab `tab` draw their next frame,
@@ -693,7 +682,7 @@ impl State {
         recording.frames = None;
         let seconds = recording.started.elapsed().as_secs_f64();
         recording.ended.get_or_insert((ended, seconds));
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// Answer for recording `id`, whose ffmpeg has exited with `result`,
@@ -765,42 +754,6 @@ impl State {
                 let at = (recording.workspace, recording.tab, recording.pane_id);
                 (at.0, at.1, at.2, recording.started)
             })
-    }
-
-    /// Whether a recording runs, which keeps the pulse timer drawing.
-    pub(super) fn recording(&self) -> bool {
-        self.recordings.iter().any(Recording::running)
-    }
-
-    /// The marks of the running recordings of workspace `workspace`'s
-    /// shown tab at `now`, with each one's elapsed time in `times`.
-    pub(super) fn recording_marks<'a>(
-        &self,
-        workspace: usize,
-        now: Instant,
-        times: &'a mut Vec<String>,
-    ) -> Vec<Marks<'a>> {
-        let shown = &self.workspaces[workspace];
-        let running = (self.recordings.iter()).filter(|recording| {
-            recording.running()
-                && recording.workspace == shown.id
-                && recording.tab == shown.active_tab
-        });
-        let mut panes = Vec::new();
-        for recording in running {
-            let elapsed = now.saturating_duration_since(recording.started);
-            times.push(clock(elapsed));
-            panes.push((recording.pane_id, elapsed));
-        }
-        (panes.into_iter().zip(times.iter()))
-            .map(|((pane, elapsed), time)| Marks {
-                pane,
-                strength: workspace::pulse(elapsed),
-                icon: ICON,
-                lit: (elapsed.as_millis() / BLINK.as_millis()).is_multiple_of(2),
-                elapsed: time,
-            })
-            .collect()
     }
 }
 

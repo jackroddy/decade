@@ -16,6 +16,9 @@ use crate::wire::{
     KEY_LEFTSHIFT, Outbox, SCALE, ServerMessage, ViewerMessage,
 };
 const SIZE: (u32, u32) = (1600, 900);
+
+/// The cell size the script reports to the server, in pixels.
+const CELL: (u32, u32) = (10, 20);
 const STEP: u64 = 60;
 const SETTLE: u64 = 300;
 
@@ -46,7 +49,10 @@ pub fn run(path: &str) -> Result<(), String> {
         outbox: Outbox::new(),
         decoder: Decoder::new(),
         buffers: HashMap::new(),
-        latest: None,
+        latest: HashMap::new(),
+        showing: 0,
+        workspaces: HashMap::new(),
+        tabs: HashMap::new(),
         start: Instant::now(),
         gpu,
     };
@@ -57,6 +63,7 @@ pub fn run(path: &str) -> Result<(), String> {
         height: SIZE.1,
         scale: SCALE,
     })?;
+    session.send(cells(SIZE))?;
     session.send(ViewerMessage::Formats { formats })?;
     session.pump(SETTLE * 2)?;
     for (number, line) in text.lines().enumerate() {
@@ -71,6 +78,16 @@ pub fn run(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The `cells` of a window `size` pixels across and down.
+fn cells(size: (u32, u32)) -> ViewerMessage {
+    ViewerMessage::Cells {
+        width: CELL.0,
+        height: CELL.1,
+        columns: size.0 / CELL.0,
+        rows: size.1 / CELL.1,
+    }
+}
+
 /// A frame as RGB rows, top first.
 struct Image {
     width: u32,
@@ -83,7 +100,16 @@ struct Session {
     outbox: Outbox,
     decoder: Decoder,
     buffers: HashMap<u32, Dmabuf>,
-    latest: Option<Image>,
+
+    /// The newest frame of each pane, by its id.
+    latest: HashMap<u32, Image>,
+
+    /// The workspace the server shows the script.
+    showing: u32,
+
+    /// The tab each workspace shows.
+    workspaces: HashMap<u32, u32>,
+    tabs: HashMap<u32, wire::Tab>,
     start: Instant,
     gpu: Gpu,
 }
@@ -171,6 +197,7 @@ impl Session {
                     height: height as u32,
                     scale: SCALE,
                 })?;
+                self.send(cells((width as u32, height as u32)))?;
                 self.pump(SETTLE)?;
             }
             "wait" => {
@@ -179,7 +206,9 @@ impl Session {
             }
             "shot" => {
                 self.pump(SETTLE)?;
-                let image = self.latest.as_ref().ok_or("no frame has arrived")?;
+                let image = (self.focused())
+                    .and_then(|pane| self.latest.get(&pane))
+                    .ok_or("no frame of the focused pane has arrived")?;
                 let png = png::encode(image.width, image.height, &image.rgb);
                 std::fs::write(rest, png).map_err(|error| format!("{rest}: {error}"))?;
             }
@@ -210,21 +239,45 @@ impl Session {
         self.pump(STEP)
     }
 
+    /// The tab the shown workspace shows.
+    fn tab(&self) -> Option<&wire::Tab> {
+        self.tabs.get(self.workspaces.get(&self.showing)?)
+    }
+
+    fn focused(&self) -> Option<u32> {
+        self.tab().map(|tab| tab.focused)
+    }
+
+    /// The panes of the shown tab that are drawn: the zoomed one, or else
+    /// all of them.
+    fn shown_panes(&self) -> Vec<u32> {
+        let Some(tab) = self.tab() else {
+            return Vec::new();
+        };
+        if tab.zoom != 0 {
+            return vec![tab.zoom];
+        }
+        (tab.nodes.iter())
+            .filter_map(|node| match node {
+                wire::Node::Pane(id) => Some(*id),
+                wire::Node::Split { .. } => None,
+            })
+            .collect()
+    }
+
+    /// Move the pointer to `x`, `y` in the pixels of the focused pane.
     fn pointer(&mut self, x: f64, y: f64) -> Result<(), String> {
         let time = self.time();
-        self.send(ViewerMessage::Pointer {
-            time,
-            pane: 0,
-            x,
-            y,
-        })?;
+        let pane = self.focused().unwrap_or(0);
+        self.send(ViewerMessage::Pointer { time, pane, x, y })?;
         self.pump(STEP / 3)
     }
 
     fn button(&mut self, button: u32, pressed: bool) -> Result<(), String> {
         let time = self.time();
+        let pane = self.focused().unwrap_or(0);
         self.send(ViewerMessage::Button {
-            pane: 0,
+            pane,
             time,
             button,
             pressed,
@@ -236,6 +289,9 @@ impl Session {
     fn pump(&mut self, ms: u64) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_millis(ms);
         loop {
+            for pane in self.shown_panes() {
+                self.send(ViewerMessage::Ready { pane })?;
+            }
             self.outbox
                 .send(&self.stream)
                 .map_err(|error| error.to_string())?;
@@ -291,20 +347,30 @@ impl Session {
             ServerMessage::Forget { id, .. } => {
                 self.buffers.remove(&id);
             }
-            ServerMessage::Frame { id, fence, .. } => {
+            ServerMessage::Frame { pane, id, fence } => {
                 if let Some(fence) = &fence {
                     let mut fds = [PollFd::new(fence, PollFlags::IN)];
                     let _ = rustix::event::poll(&mut fds, 1000);
                 }
                 if let Some(mut dmabuf) = self.buffers.get(&id).cloned() {
-                    self.latest = Some(read(&mut self.gpu, &mut dmabuf)?);
+                    let image = read(&mut self.gpu, &mut dmabuf)?;
+                    self.latest.insert(pane, image);
                 }
                 self.send(ViewerMessage::Release {
-                    pane: 0,
+                    pane,
                     id,
                     fence: None,
                 })?;
-                self.send(ViewerMessage::Ready { pane: 0 })?;
+            }
+            ServerMessage::Showing { id } => self.showing = id,
+            ServerMessage::Workspace(workspace) => {
+                self.workspaces.insert(workspace.id, workspace.tab);
+            }
+            ServerMessage::Tab(tab) => {
+                self.tabs.insert(tab.id, tab);
+            }
+            ServerMessage::TabClosed { id } => {
+                self.tabs.remove(&id);
             }
             ServerMessage::Error { message, .. } | ServerMessage::Close { message, .. } => {
                 return Err(message);

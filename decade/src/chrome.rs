@@ -1,3 +1,4 @@
+pub(super) mod apps;
 pub(super) mod context_menu;
 pub(super) mod frame;
 pub(super) mod menu;

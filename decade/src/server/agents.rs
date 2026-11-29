@@ -265,6 +265,7 @@ impl Agents {
     }
 
     /// The states the workspace's live agents have reported.
+    #[cfg(test)]
     pub fn states(&self) -> impl Iterator<Item = AgentState> {
         (self.list.iter())
             .filter(|agent| agent.live())

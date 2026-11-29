@@ -9,7 +9,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer, Physical, Rectangle, Size};
 
 use decade_channel::{Captured, Error, Reply};
-use decade_ui::overlay::{Cursor, Dialog, MenuKey};
+use decade_ui::overlay::Dialog;
 use serde_json::Value;
 
 use crate::chrome::prompt::{self, Answer};
@@ -27,10 +27,6 @@ use super::{State, popups_over, send_frames_surface_tree, waits_for_frame};
 
 /// How long decade waits for the person to answer before it refuses.
 const ASK_FOR: Duration = Duration::from_secs(30);
-
-/// How long after the dialog appears its keys and clicks start to answer
-/// it, so a key typed or a click made as it appears does not.
-const ARMED_AFTER: Duration = Duration::from_millis(500);
 
 /// How long a screenshot waits for the pane's window to draw the frame it
 /// was waiting to draw.
@@ -110,23 +106,8 @@ pub(super) struct Asking {
     workspace: u32,
     pane: String,
     agent: String,
-    since: Instant,
     asker: Asker,
     timer: Option<RegistrationToken>,
-
-    /// The dialog's selected choice.
-    cursor: Cursor,
-}
-
-impl Asking {
-    pub(super) fn armed(&self, now: Instant) -> bool {
-        armed(self.since, now)
-    }
-}
-
-/// Whether a dialog put up at `since` takes answers at `now`.
-fn armed(since: Instant, now: Instant) -> bool {
-    now.saturating_duration_since(since) >= ARMED_AFTER
 }
 
 impl State {
@@ -251,11 +232,6 @@ impl State {
             state.answer_screenshot(None);
             TimeoutAction::Drop
         });
-        let armed = Timer::from_duration(ARMED_AFTER);
-        let _ = self.loop_handle.insert_source(armed, |_, _, state| {
-            state.request_redraw();
-            TimeoutAction::Drop
-        });
         let now = Instant::now();
         let note = Some(match asker {
             Asker::Record { .. } => "record?".to_string(),
@@ -267,9 +243,6 @@ impl State {
         // point_at fails only for an unknown name, and
         // screenshot_target gave the pane's own
         let _ = self.workspaces[workspace].point_at(&pane, note, now);
-        if self.overlay.is_some() {
-            self.close_overlay();
-        }
         self.dismiss_popups();
         self.block_input();
         self.next_request += 1;
@@ -278,13 +251,10 @@ impl State {
             workspace: id,
             pane,
             agent,
-            since: now,
             asker,
             timer: timer.ok(),
-            cursor: Cursor::default(),
         });
-        self.start_pulse();
-        self.request_redraw();
+        self.chrome_changed();
     }
 
     /// Answer the screenshot the dialog asks about with the person's
@@ -323,7 +293,7 @@ impl State {
         if let Some(index) = self.workspace_index(asking.workspace) {
             self.workspaces[index].end_point_at(&asking.pane);
         }
-        self.request_redraw();
+        self.chrome_changed();
         Some(asking)
     }
 
@@ -450,39 +420,6 @@ impl State {
         shown.mark_panes();
     }
 
-    /// Turn the accept input mode of pane `id` on screen on or off.
-    pub(super) fn toggle_input(&mut self, id: usize) {
-        if let Some(info) = self.tab_mut().info.get_mut(&id) {
-            info.input = !info.input;
-            let current = self.current();
-            self.workspaces[current].mark_panes();
-            self.request_redraw();
-        }
-    }
-
-    /// Turn the accept captures mode of pane `id` on screen on or off.
-    pub(super) fn toggle_captures(&mut self, id: usize) {
-        if let Some(info) = self.tab_mut().info.get_mut(&id) {
-            info.captures = !info.captures;
-            let current = self.current();
-            self.workspaces[current].mark_panes();
-            self.request_redraw();
-        }
-    }
-
-    /// The dialog every viewer shows while a screenshot waits on the
-    /// person's answer.
-    pub(super) fn prompt(&self) -> Option<Dialog<'static, Answer>> {
-        let asking = self.asking.as_ref()?;
-        Some(Dialog {
-            armed: asking.armed(Instant::now()),
-            selected: asking.cursor.selected,
-            window: self.window(),
-            cell: self.menu_cell(),
-            ..self.dialog(asking)
-        })
-    }
-
     /// The request waiting for the person's answer, as `consent` carries
     /// it, with the id of its workspace and the name of its pane.
     pub(super) fn consent(&self) -> Option<(u32, &str, wire::Consent)> {
@@ -549,42 +486,19 @@ impl State {
         }
     }
 
-    /// Answer the dialog with what `key` gives, or move its selection.
-    pub(super) fn dialog_key(&mut self, key: MenuKey) {
-        let (Some(prompt), Some(asking)) = (self.prompt(), self.asking.as_mut()) else {
-            return;
-        };
-        match prompt.key(&mut asking.cursor, key) {
-            Some(answer) => self.answer_screenshot(Some(answer)),
-            None => self.request_redraw(),
-        }
-    }
-
-    /// Select the dialog's choice under pixel `x`, `y`.
-    pub(super) fn dialog_hover(&mut self, x: i32, y: i32) {
-        let (Some(prompt), Some(asking)) = (self.prompt(), self.asking.as_mut()) else {
-            return;
-        };
-        if prompt.hover(&mut asking.cursor, x, y) {
-            self.request_redraw();
-        }
-    }
-
-    /// A PNG of the client area of pane `pane`, drawn as the workspace
-    /// would be without decade's menus, bars or pointer hover, flashing
-    /// the pane's camera tag.
+    /// A PNG of what pane `pane`'s client draws, with its popups.
     fn capture(&mut self, workspace: usize, pane: &str) -> Result<Vec<u8>, String> {
-        let (name, rect) = self.client_px(workspace, pane)?;
-        let rgba = self.render_plain(workspace)?;
-        let png = png_of(&crop(&rgba, self.size.w, rect), rect.size.w, rect.size.h);
-        self.workspaces[workspace].flash = Some((name, Instant::now()));
-        self.start_pulse();
-        self.request_redraw();
-        Ok(png)
+        let (name, _) = self.screenshot_target(workspace, pane)?;
+        let shown = &self.workspaces[workspace];
+        let (tab, id) = shown
+            .by_name(&name)
+            .ok_or_else(|| format!("no pane named {name}"))?;
+        let (rgba, size) = self.render_capture(workspace, tab, id)?;
+        Ok(png_of(&rgba, size.w, size.h))
     }
 
-    /// The pane's own name and its client area in pixels on screen, or why
-    /// it cannot be captured.
+    /// The pane's own name and its client area in pixels, or why it cannot
+    /// be captured.
     pub(super) fn client_px(
         &self,
         workspace: usize,
@@ -594,56 +508,32 @@ impl State {
         let layout = self.workspaces[workspace].layout();
         let rect = (layout.by_name(&name))
             .and_then(|id| layout.pane(id))
-            .map(|pane| self.text.px_rect(pane.client_rect()))
-            .ok_or_else(|| format!("no pane named {name}"))?;
-        let frame = Rectangle::from_size(self.size);
-        let rect = rect
-            .intersection(frame)
+            .map(|pane| self.client_area(pane))
             .filter(|rect| !rect.is_empty())
             .ok_or_else(|| format!("pane {name} has no room to draw"))?;
         Ok((name, rect))
     }
 
-    /// The workspace rendered off screen without the overlay, the
-    /// screenshot dialog, a drag, the Ctrl bar, hover, the marks of a
-    /// recording or of an agent's input, as RGBA rows, top first.
-    pub(super) fn render_plain(&mut self, workspace: usize) -> Result<Vec<u8>, String> {
-        let recordings = std::mem::take(&mut self.recordings);
-        let driving = self.driving.take();
-        let overlay = self.overlay.take();
-        let asking = self.asking.take();
-        let sidebar_drag = self.sidebar_drag.take();
-        let drag = self.workspaces[workspace].layout_mut().drag.take();
-        let bar = std::mem::replace(&mut self.bar, false);
-        let flash = self.workspaces[workspace].flash.take();
-        let hovers = (
-            self.frame_hover.take(),
-            self.hover.take(),
-            self.tab_hover.take(),
-        );
-        let rendered = self.render_offscreen(workspace);
-        self.recordings = recordings;
-        self.driving = driving;
-        self.workspaces[workspace].flash = flash;
-        self.overlay = overlay;
-        self.asking = asking;
-        self.sidebar_drag = sidebar_drag;
-        self.workspaces[workspace].layout_mut().drag = drag;
-        self.bar = bar;
-        (self.frame_hover, self.hover, self.tab_hover) = hovers;
-        rendered
-    }
+    /// Pane `id` of tab `tab` of workspace `workspace` rendered off screen
+    /// as RGBA rows, top first, and its size.
+    pub(super) fn render_capture(
+        &mut self,
+        workspace: usize,
+        tab: usize,
+        id: usize,
+    ) -> Result<(Vec<u8>, Size<i32, Physical>), String> {
+        let physical = (self.pane_size(workspace, tab, id))
+            .ok_or_else(|| "the pane has no room to draw".to_string())?;
 
-    fn render_offscreen(&mut self, workspace: usize) -> Result<Vec<u8>, String> {
         // a renderbuffer, as the GPU cannot render into a linear
         // buffer that could be mapped instead
-        let size: Size<i32, Buffer> = (self.size.w, self.size.h).into();
+        let size: Size<i32, Buffer> = (physical.w, physical.h).into();
         let mut buffer: GlesRenderbuffer = self
             .gpu
             .renderer
             .create_buffer(Fourcc::Abgr8888, size)
             .map_err(|error| format!("making a buffer to capture into failed: {error}"))?;
-        self.render(&mut buffer, workspace)?;
+        self.render_pane(&mut buffer, workspace, tab, id)?;
         let renderer = &mut self.gpu.renderer;
         let framebuffer = renderer
             .bind(&mut buffer)
@@ -655,20 +545,8 @@ impl State {
         let bytes = renderer
             .map_texture(&mapping)
             .map_err(|error| format!("mapping the capture failed: {error}"))?;
-        Ok(bytes.to_vec())
+        Ok((bytes.to_vec(), physical))
     }
-}
-
-/// The part `rect` of an RGBA frame `width` pixels wide, as RGBA rows.
-pub(super) fn crop(rgba: &[u8], width: i32, rect: Rectangle<i32, Physical>) -> Vec<u8> {
-    let stride = width as usize * 4;
-    let (left, top) = (rect.loc.x as usize, rect.loc.y as usize);
-    let (columns, rows) = (rect.size.w as usize, rect.size.h as usize);
-    let mut cropped = Vec::with_capacity(columns * rows * 4);
-    for row in rgba.chunks_exact(stride).skip(top).take(rows) {
-        cropped.extend_from_slice(&row[left * 4..(left + columns) * 4]);
-    }
-    cropped
 }
 
 /// An RGBA frame `width` by `height` pixels as a PNG.
@@ -682,15 +560,6 @@ fn png_of(rgba: &[u8], width: i32, height: i32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_dialog_takes_answers_only_once_it_has_been_up_for_half_a_second() {
-        let since = Instant::now();
-        assert!(!armed(since, since));
-        assert!(!armed(since, since + Duration::from_millis(499)));
-        assert!(armed(since, since + ARMED_AFTER));
-        assert!(!armed(since + Duration::from_secs(1), since));
-    }
 
     #[test]
     fn a_refused_or_unanswered_script_says_no_input_was_played_and_a_capture_says_what_was_not_taken()
@@ -726,17 +595,8 @@ mod tests {
     }
 
     #[test]
-    fn a_crop_keeps_the_rows_and_columns_of_its_rectangle() {
-        // a 3 by 2 frame whose pixels hold their own column and row
-        let rgba: Vec<u8> = (0..2u8)
-            .flat_map(|row| (0..3u8).flat_map(move |column| [column, row, 9, 255]))
-            .collect();
-        let rect = Rectangle::new((1, 1).into(), (2, 1).into());
-        let cropped = crop(&rgba, 3, rect);
-        assert_eq!(cropped, [1, 1, 9, 255, 2, 1, 9, 255]);
-        assert_eq!(
-            png_of(&cropped, 2, 1),
-            png::encode(2, 1, &[1, 1, 9, 2, 1, 9])
-        );
+    fn a_png_of_an_rgba_frame_keeps_each_pixels_colour_and_drops_its_alpha() {
+        let rgba = [1, 1, 9, 255, 2, 1, 9, 128];
+        assert_eq!(png_of(&rgba, 2, 1), png::encode(2, 1, &[1, 1, 9, 2, 1, 9]));
     }
 }

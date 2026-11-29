@@ -81,8 +81,7 @@ impl State {
         size: (u32, u32),
     ) -> Result<String, String> {
         let (name, _) = self.resize_target(workspace, Some(pane))?;
-        let font = &self.text.fonts.chrome;
-        let cell = (font.cell_width, font.cell_height);
+        let cell = (self.cells.width, self.cells.height);
         let layout = self.workspaces[workspace].layout_mut();
         let id = layout
             .by_name(&name)

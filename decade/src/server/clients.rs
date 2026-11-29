@@ -75,15 +75,6 @@ impl Client {
     pub fn title(&self) -> Option<String> {
         toplevel_data(self.toplevel.wl_surface(), |data| data.title.clone())
     }
-
-    /// The client's title, or the last part of its app id.
-    pub fn label(&self) -> Option<String> {
-        let title = toplevel_data(self.toplevel.wl_surface(), |data| data.title.clone());
-        title.filter(|title| !title.is_empty()).or_else(|| {
-            let app_id = self.app_id.as_deref()?;
-            Some(app_id.rsplit('.').next().unwrap_or(app_id).to_string())
-        })
-    }
 }
 
 /// The app id a toplevel's client set.
