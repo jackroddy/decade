@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-29T06:05:35.295854878Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.514312108Z",
-  "updated_at": "2026-11-29T05:59:14.380201415Z",
+  "updated_at": "2026-11-29T05:59:14.393370886Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -35,6 +35,14 @@
       "at": "2026-11-29T05:59:14.380200715Z",
       "author": "Jack Roddy/efe3120d",
       "text": "Gaps where una lacks a way:\n\n- A tab's pill cannot pulse while an agent points at a pane in it, and cannot show its state's colour. `Ui::tabs` takes labels only. No una issue covers this. una-45f4d9 covers marks on a pane's outline, not on tabs.\n- The pulses on pane outlines wait on una-45f4d9, as decade-52123d notes.",
+      "commit": "08ad261",
+      "branch": "una"
+    },
+    {
+      "id": "a4d170ce",
+      "at": "2026-11-29T05:59:14.393370216Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Checked on the headless output with `decade --script`. A capture showed the top bar with the workspace's name, its tab pill and the right-hand buttons, and the open sidebar with the workspace's card and the two new buttons. After Super+B a capture showed the rail with the workspace's tile, and the panes widened into the room. A fake agent reported \"attention\" over the workspace's socket with `socat`. Captures then showed the card's fill tinted red with the lines \"! coax needs you · now\", \"which branch?\" and \"opus · 41% ctx · 129.0k tok\". The tab read \"1 coax !\", and a \"! 1 needs you\" button showed in the top bar. Hover and clicks on una widgets cannot be scripted. The tests in `sidebar.rs` and `top_bar.rs` drive `Ui::frame` with pointer events for the fold, the drag onto a header, the rename, a tab click and a state button.",
       "commit": "08ad261",
       "branch": "una"
     }
