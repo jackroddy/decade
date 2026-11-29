@@ -16,11 +16,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-27T01:41:37.098338557Z",
-  "updated_at": "2026-11-27T01:41:37.098338557Z",
+  "updated_at": "2026-11-29T06:31:47.037989262Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "a64a34ab",
+      "at": "2026-11-29T06:31:47.037988652Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "decade-ui is gone since 354ee89. Layout::resize_to and the probe's case now live in decade/src/server/layout.rs, with the same code. The label decade-ui no longer fits this issue. decade alone does.",
+      "commit": "950f2fa",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
