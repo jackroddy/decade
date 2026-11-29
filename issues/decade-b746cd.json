@@ -1,7 +1,7 @@
 {
   "id": "decade-b746cd",
   "title": "The workspace picker is composed from una boxes in the viewer",
-  "body": "The workspace picker, `decade/src/chrome/picker.rs`, about 470 lines, opens on Super+Tab. It is a grid of workspace tiles with keyboard and pointer selection, and tiles reorder by dragging.\n\n## Proposal\n\nThe viewer composes the picker from una boxes.\n\n- The grid and each tile are boxes decade builds. Arrow keys and clicks move the selection, and Enter switches to the selected workspace.\n- A tile reorders by `Ui::drag`, with the workspace as the payload.\n- Switching or reordering becomes a command to the server over the viewer socket (decade-e8cac9).\n\nWhat a tile shows of its workspace waits on decade-68a4bf, since today's thumbnails are client windows scaled down.\n\n## Done when\n\nThe una viewer shows the picker on Super+Tab, with tiles as decade-68a4bf settles. Selecting, switching and reordering work by keys and pointer and reach the server as commands.",
+  "body": "The workspace picker is about 470 lines in `decade/src/chrome/picker.rs`. It opens on Super+Tab. It is a grid of workspace tiles with keyboard and pointer selection. Tiles reorder by dragging.\n\n## Proposal\n\nThe viewer composes the picker from una boxes.\n\n- The grid and each tile are boxes decade builds. Arrow keys and clicks move the selection. Enter switches to the selected workspace.\n- Each tile draws its workspace's split as boxes and shows no client pixels. Each pane's name is in una's text at full size. Jack decided this on 2026-11-28 in decade-68a4bf. Today's thumbnails are client windows scaled down.\n- A tile reorders by `Ui::drag`. The payload is the workspace.\n- Switching or reordering becomes a command to the server over the viewer socket (decade-e8cac9).\n\n## Done when\n\nThe una viewer shows the picker on Super+Tab. Each tile shows its workspace's split with pane names and no client pixels. Selecting, switching and reordering work by keys and pointer and reach the server as commands.",
   "type": "feature",
   "status": "open",
   "priority": 2,
@@ -18,7 +18,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:02.871699675Z",
-  "updated_at": "2026-11-29T04:00:41.338883976Z",
+  "updated_at": "2026-11-29T04:17:35.332490823Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
