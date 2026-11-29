@@ -20,7 +20,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:55:52.745781906Z",
-  "updated_at": "2026-11-29T05:42:16.014807858Z",
+  "updated_at": "2026-11-29T06:31:46.957373996Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -40,6 +40,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "The viewer side for the viewer step landed in f5c47c1. `Chrome` in `decade/src/viewer/state.rs` keeps every chrome state message, with each message replacing what it describes. It holds the workspaces, groups, order, tabs, titles, agents, points, recordings, driven pane, consent, settings, sidebar and `showing`. `Aged` records when a message with ages arrived, so a widget can count each age on from then. `Chrome::next_needing` picks the workspace for Super+A.\n\nThe viewer drops a `tab` whose `seen` is older than its newest `layout` for that tab. It rebuilds the shown tab's `PaneTree` whenever the server's `tab` for it changes. It sends `layout` when focus, zoom, a ratio, the tree or a shown pane tab differs from the server's copy. That comparison also covers the focus and pane tab changes that una-670c05 says `PanesSignal::changed` misses.\n\nCommands sent today: `layout`, `close_pane`, `new_pane`, `new_pane_tab`, `new_tab`, `show_tab`, `show_workspace`, `sidebar` and `chord`. The rest wait for the widgets under decade-abadd8. The issue stays open until those widgets draw the chrome from this state.",
       "commit": "0352a3b",
+      "branch": "una"
+    },
+    {
+      "id": "7d2ab6f8",
+      "at": "2026-11-29T06:31:46.957373226Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The viewer side is whole. 08ad261, c5a52e5, 4874199, 88a2212 and 1593160 build every widget from `Chrome` in `decade/src/viewer/state.rs`, and the viewer reads no other state. The viewer now sends every chrome command in `wire.rs`. `list` and `repeat` are the only viewer messages it never sends, and neither is a chrome command. The grid that decade-9e9783 wanted saved went to decade-cc6d64 and landed in 950f2fa. The pulses of a point, a recording and driven input are not drawn yet. That gap waits on una-45f4d9 under decade-52123d, and the state for it already arrives.",
+      "commit": "950f2fa",
       "branch": "una"
     }
   ],
