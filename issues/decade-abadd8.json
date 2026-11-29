@@ -1,11 +1,13 @@
 {
   "id": "decade-abadd8",
   "title": "The chrome and its input logic move from the server into the viewer, rebuilt on una widgets",
-  "body": "Today the server owns decade's chrome. Its input logic is in `decade/src/server/compositor/input.rs`, where `press_on_chrome` takes a press before a client sees it and `super_key` hard-codes the Super chords. Its widgets are in `decade/src/chrome/` and in `decade-ui`'s `overlay` and `panes` modules. The server paints them with `decade/src/server/chrome/draw.rs`, the text cache in `decade/src/server/chrome/text.rs` and the shader `decade/src/server/rounded.frag`.\n\nUnder decade-ecc356 the chrome and its input logic move into the viewer and are rebuilt on una's widgets. Jack approved the split between una and decade in una's foam, as una-8898e3.\n\n- una offers the palette, with `Ui::command_group`, `Ui::completion` and `Ui::open_palette_in`. It also offers `Ui::menu`, `Ui::dialog`, `Ui::field`, `Ui::list`, `Ui::number`, `Ui::tabs` and `Ui::drag`.\n- decade composes the top bar, the sidebar, the directory browser's rows, the rename field, the settings panel and the workspace picker from those widgets.\n- decade passes in its own data and wording, from `context_menu.rs`, `prompt.rs`, `rename.rs` and `settings.rs`.\n\ndecade keeps no drawing code of its own. `draw.rs`, `text.rs` and `rounded.frag` go once the server draws no chrome.\n\nEach child is one piece of the chrome.",
+  "body": "Today the server owns decade's chrome. Its input logic is in `decade/src/server/compositor/input.rs`, where `press_on_chrome` takes a press before a client sees it and `super_key` hard-codes the Super chords. Its widgets are in `decade/src/chrome/` and in `decade-ui`'s `overlay` and `panes` modules. The server paints them with `decade/src/server/chrome/draw.rs`, the text cache in `decade/src/server/chrome/text.rs` and the shader `decade/src/server/rounded.frag`.\n\nUnder decade-ecc356 the chrome and its input logic move into the viewer and are rebuilt on una's widgets. Jack approved the split between una and decade in una's foam, as una-8898e3.\n\n- una offers the palette, with `Ui::command_group`, `Ui::completion` and `Ui::open_palette_in`. It also offers `Ui::menu`, `Ui::dialog`, `Ui::field`, `Ui::list`, `Ui::number`, `Ui::tabs` and `Ui::drag`.\n- decade composes the top bar, the sidebar, the directory browser's rows, the rename field, the settings panel and the workspace picker from those widgets.\n- decade passes in its own data and wording, from `context_menu.rs`, `prompt.rs`, `rename.rs` and `settings.rs`.\n\ndecade keeps no drawing code of its own. `draw.rs`, `text.rs` and `rounded.frag` go once the server draws no chrome.\n\nEach child is one piece of the chrome.\n\n## Done when\n\nEvery child is closed, and the server routes and draws no chrome.",
   "type": "milestone",
   "status": "open",
   "priority": 2,
-  "labels": [],
+  "labels": [
+    "decade"
+  ],
   "parent": "decade-ecc356",
   "blocked_by": [
     "decade-e65f4c"
@@ -15,7 +17,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:21.738528647Z",
-  "updated_at": "2026-11-29T03:57:49.262359702Z",
+  "updated_at": "2026-11-29T04:00:41.292128016Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
