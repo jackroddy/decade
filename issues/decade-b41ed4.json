@@ -3,7 +3,7 @@
   "title": "Which of decade's settings survive the move to una?",
   "body": "decade's settings panel shows seven knobs. They are the variants of `Knob` in `decade/src/chrome/settings.rs` (about lines 43 to 51). The `Settings` struct in the same file is saved to a file of its own at version 1. It holds one more field that the panel does not show, `side_buttons`.\n\n| knob | what it sets today | where it lands under decade-ecc356 |\n|---|---|---|\n| `FontSize` | the chrome font, 14 px | una.toml's `size`, shared by every una app |\n| `PaletteSize` | the palette's font, 20 px | una.toml's `large_size` |\n| `BarHold` | how long Ctrl is held before the pane bars show, 50 ms | una's `BAR_HOLD_MS`, a constant in `src/ui/chrome.rs` |\n| `GhostScale` | how far a dragged pane's ghost shrinks | nothing. una's ghost is a fixed name box with no pixels. |\n| `GhostOpacity` | the ghost's opacity | nothing, for the same reason |\n| `Grab` | how long the ghost takes to shrink, 50 ms | nothing. una's ghost does not animate. |\n| `FollowPointer` | whether moving the pointer onto a pane focuses it | decade's own, on or off, which fits a `Ui::toggle` |\n\n`side_buttons` stays decade's own. The viewer filters which buttons reach a client (decade-ddd37f).\n\nuna lets an app lay its own settings over una.toml with `App::settings_layer` and `Ui::set_settings_layer`. decade could keep its own font sizes that way without any change in una.\n\n## Options\n\n| option | what happens | cost |\n|---|---|---|\n| Keep only decade's own | decade drops the six knobs that una now owns or has no use for. It keeps `follow_pointer` and `side_buttons`. Font sizes come from una.toml. | decade's font size is the same as every una app's. A person's saved sizes are lost. The settings file's version moves to 2. |\n| Keep the font sizes as a decade layer | As the first option, and decade also keeps `font_size` and `palette_size`, applied through `App::settings_layer` over una.toml. | Two places set decade's font size. una.toml's `size` stops reaching decade. The settings file's version moves to 2. |\n| Ask una for the ghost and bar knobs | decade keeps all seven, and una gains settings for its bar hold and its ghost. | The ghost knobs have nothing to set on una's ghost. Under the test in una-2477f6 una would refuse them. decade can meet the need by doing without. |\n\nWith two toggles left, the settings panel could stay a panel or become two palette commands. decade-0b4ae6 settles that.\n\nThe lean was to keep only decade's own. una's rule is that apps fit una. One font size across Jack's apps is what una is for.\n\n## Decision\n\nJack accepted the lean on 2026-11-28. decade keeps only `follow_pointer` and `side_buttons` and drops the other six knobs. Font sizes come from una.toml. The settings file's version moves to 2.\n\n## Done when\n\nJack has chosen, and decade-0b4ae6 has been rewritten to the settings that survive.",
   "type": "decision",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -15,16 +15,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:55:45.126712243Z",
-  "updated_at": "2026-11-29T04:18:42.604272605Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T04:19:20.980963557Z",
+  "closed_at": "2026-11-29T04:19:20.980963557Z",
+  "close_reason": "Jack accepted the lean on 2026-11-28. Only `follow_pointer` and `side_buttons` survive, font sizes come from una.toml, and the settings file moves to version 2. decade-0b4ae6 now states this.",
+  "resolution": "done",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "4605830",
+      "branch": "dev"
+    }
   }
 }
