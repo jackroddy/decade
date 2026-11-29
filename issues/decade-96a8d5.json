@@ -17,7 +17,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:56:03.721293049Z",
-  "updated_at": "2026-11-29T05:42:16.039435413Z",
+  "updated_at": "2026-11-29T06:31:47.024602892Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -28,6 +28,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "The bridge landed in f5c47c1, in `decade/src/viewer/clipboard.rs`, and the old `clipboard.rs` is gone. It follows the table in the body for both selections.\n\n- After each build, the viewer compares `Ui::clipboard_types` and `Ui::primary_types` with the types it last knew. A change goes to the server as `offer`, or as `cleared` when the list is empty.\n- A server `offer` goes on the host through `Ui::offer_clipboard` or `Ui::offer_primary`. Its source sends `request` with the pipe una passes. The viewer records the offer's types, so it does not offer them back.\n- A server `request` goes to `Ui::receive_clipboard_into` or `Ui::receive_primary_into`. una closes the fd when the host lacks the type.\n\nTwo gaps, neither with a una issue:\n\n- una reports a host selection only by its types. A host app that sets a new selection with the same types as the one before goes unseen.\n- una has no call that empties a selection. After a server `cleared`, the host keeps the server's last offer.\n\nNo live check has run. Any copy or paste through the viewer reaches the host's real clipboard, so the check waits for Jack. The issue stays open until it has run.",
       "commit": "0352a3b",
+      "branch": "una"
+    },
+    {
+      "id": "a7e7e61f",
+      "at": "2026-11-29T06:31:47.024602132Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Still open after 950f2fa. The bridge needs a live copy and paste between a pane and a host app, and that touches Jack's real clipboard. Jack has to run that check. Two gaps have no una issue yet. una cannot report a new host selection with the same types, and it has no call that empties a selection.",
+      "commit": "950f2fa",
       "branch": "una"
     }
   ],
