@@ -20,7 +20,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:55:52.745781906Z",
-  "updated_at": "2026-11-29T05:15:12.979716859Z",
+  "updated_at": "2026-11-29T05:16:40.563022079Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -29,9 +29,10 @@
       "id": "54b67da4",
       "at": "2026-11-29T05:15:01.045995924Z",
       "author": "Jack Roddy/efe3120d",
-      "text": "The server side landed in 6e023a1 and f85ebe9.\n\n- 6e023a1 builds the chrome state in `decade/src/server/compositor/sync.rs`. A new viewer gets it whole after `welcome`, and every viewer gets each change. `decade/src/server/compositor/commands.rs` applies each command and saves as before.\n- f85ebe9 sizes every pane from the active viewer's `cells`.\n\nThe layout stays on `decade-ui`'s `Layout`. Neither the spec nor decade-9e9783 needs anything it lacks, so the move waits for decade-cc6d64. `Layout::set_root` was added to take a viewer's tree.\n\nDecisions made on the way:\n\n- The server counts workspaces and groups from 0, so the socket carries each id plus one (`wire_id` and `server_id` in `sync.rs`). Tabs and panes take ids from one counter that starts at 1 (`workspace::next_id`).\n- The server compares the state after any event that marks it changed, and every 250 ms. The tick also reads again what each pane runs and each branch. Drawing did that before.\n- decade-9e9783 says a server with no viewer keeps the last reported sizes, saved with the layout. The cell size and pane area are not saved. A server that starts with no viewer sizes panes on a grid of 192 by 54 cells of 10 by 20 pixels until a viewer sends `cells`. Saving them changes the save format, which decade-cc6d64 changes anyway.\n- A rename the server refuses, for a taken or bad name, sends no error. The viewer gets the unchanged state back.\n\nThe issue stays open until a una viewer draws the chrome from these messages (decade-e65f4c, decade-abadd8).",
+      "text": "The server side landed in 6e023a1, f85ebe9 and 5e66017.\n\n- 6e023a1 builds the chrome state in `decade/src/server/compositor/sync.rs`. A new viewer gets it whole after `welcome`, and every viewer gets each change. `decade/src/server/compositor/commands.rs` applies each command and saves as before.\n- f85ebe9 sizes every pane from the active viewer's `cells`.\n- 5e66017 counts workspaces and groups from 1, so the socket carries the server's own ids. Tabs and panes take ids from one counter that starts at 1 (`workspace::next_id`).\n\nThe layout stays on `decade-ui`'s `Layout`. Neither the spec nor decade-9e9783 needs anything it lacks, so the move waits for decade-cc6d64. `Layout::set_root` was added to take a viewer's tree.\n\nDecisions made on the way:\n\n- The server compares the state after any event that marks it changed, and every 250 ms. The tick also reads again what each pane runs and each branch. Drawing did that before.\n- decade-9e9783 says a server with no viewer keeps the last reported sizes, saved with the layout. The cell size and pane area are not saved. A server that starts with no viewer sizes panes on a grid of 192 by 54 cells of 10 by 20 pixels until a viewer sends `cells`. Saving them changes the save format, which decade-cc6d64 changes anyway.\n- A rename the server refuses, for a taken or bad name, sends no error. The viewer gets the unchanged state back.\n\nThe issue stays open until a una viewer draws the chrome from these messages (decade-e65f4c, decade-abadd8).",
       "commit": "f85ebe9",
-      "branch": "una"
+      "branch": "una",
+      "edited_at": "2026-11-29T05:16:40.563021499Z"
     }
   ],
   "stamps": {
