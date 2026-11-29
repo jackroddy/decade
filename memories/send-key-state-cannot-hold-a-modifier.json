@@ -1,0 +1,10 @@
+{
+  "slug": "send-key-state-cannot-hold-a-modifier",
+  "text": "Hyprland's send_key_state gives the target window keyboard focus for one call and takes it away after. The window sees focus in, the key with its modifiers, the modifiers cleared and focus out. A modifier never stays held between calls, so una's pane bar, which shows while Super is held, cannot be captured headless. Seen 2026-11-28 with Hyprland 0.56.2 by logging the viewer's events in decade/src/viewer.rs.",
+  "created_at": "2026-11-29T05:50:31.62280785Z",
+  "updated_at": "2026-11-29T05:50:31.62280785Z",
+  "stamp": {
+    "commit": "31adcf6",
+    "branch": "una"
+  }
+}
