@@ -209,7 +209,7 @@ command line and what the tool writes.
   sizes match. una draws the pane outlines and the strips of pane tabs.
   The viewer runs decade's Super chords itself and sends the server the
   changes they make. Holding Super while dragging moves a pane. The
-  viewer draws no settings panel or workspace picker yet.
+  viewer draws no workspace picker yet.
 - The consent dialogs are una's dialog. The y, a and n keys no longer
   answer them. Up, Down and Tab pick an answer, Enter gives it and
   Escape denies.
@@ -217,6 +217,10 @@ command line and what the tool writes.
   right click on the bar's tags. The bar shows while Super is held. A
   double click on a tab or on the workspace's name in the top bar
   renames it. The palette has Rename workspace and Rename tab.
+- The settings panel opens from Settings in the palette. It has a
+  toggle for focus follows pointer and one for the side mouse buttons.
+  The settings file is at version 2 and holds only those two. decade
+  reads a version 1 file and keeps those two settings from it.
 - Workspaces and groups are numbered from 1. `decade list` shows the
   new numbers, and so do the app ids decade gives its terminals.
 - A screenshot, and each frame of a recording, is the pane's client
@@ -303,6 +307,9 @@ command line and what the tool writes.
 ### Removed
 
 - `decade script FILE`. `decade --script FILE` takes its place.
+- The settings for the font size, the palette's font size, the Ctrl
+  bar delay and the three drag settings. una.toml sets the font sizes
+  for every una app.
 - The camera flash and the white layer over a pane after a capture.
 - The server's pointer move, which put the host's pointer in the middle
   of a pane a chord focused.

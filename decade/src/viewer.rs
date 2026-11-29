@@ -427,6 +427,10 @@ impl Viewer {
                 self.sidebar.edit_group(group, &self.chrome);
                 return;
             }
+            Action::Settings => {
+                self.popups.open_settings();
+                return;
+            }
             Action::ZoomPane(pane) => {
                 if let Some(mirror) = &mut self.mirror {
                     mirror.tree.toggle_zoom(pane as usize);

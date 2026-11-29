@@ -115,6 +115,9 @@ impl Palette {
         if ui.command("decade.rename_tab", "Rename tab", None) {
             actions.push(Action::Rename(Renamed::Tab(workspace.tab)));
         }
+        if ui.command("decade.settings", "Settings", None) {
+            actions.push(Action::Settings);
+        }
         let title = format!("Close {} and its panes", workspace.name);
         ui.command_group("Close workspace", |ui| {
             if ui.command("decade.close_workspace", &title, None) {

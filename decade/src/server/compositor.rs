@@ -76,7 +76,6 @@ use smithay::{
 use decade_ui::CellRect;
 
 use crate::chrome::frame::Group;
-use crate::chrome::settings::{self, Settings};
 use crate::control::{self, viewer_socket_path};
 use crate::files;
 use crate::gpu::Gpu;
@@ -85,6 +84,7 @@ use crate::server::clients::{self, Client as PaneClient};
 use crate::server::mcp;
 use crate::server::proc;
 use crate::server::save::{self, TerminalTab};
+use crate::server::settings::{self, Settings};
 use crate::server::workspace::{self, Layout, Pane, Workspace};
 use crate::wire::OUTBOX_RETRY;
 use decade_channel::Restore;

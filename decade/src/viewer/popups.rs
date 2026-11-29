@@ -1,4 +1,4 @@
-use una::{Answer, Button, Choice, Event, Face, Layer, Length, Look, MenuEntry, Point};
+use una::{Answer, Button, Choice, Event, Face, Id, Key, Layer, Length, Look, MenuEntry, Point};
 use una::{Signal, Spec, Ui};
 
 use super::agents::{DONE, WORKING};
@@ -7,8 +7,9 @@ use super::link::Link;
 use super::state::Chrome;
 use crate::wire::{self, CAPTURES, Consent, INPUT, PINNED, SCRATCH, ViewerMessage};
 
-/// The rename field's width in cells.
+/// The rename field's width in cells, and the settings panel's.
 const RENAME_WIDTH: u16 = 40;
+const SETTINGS_WIDTH: u16 = 40;
 
 /// The `kind` of a consent request to play input, and to resize a pane.
 const INPUT_KIND: u32 = 4;
@@ -261,12 +262,17 @@ pub fn menu_at(signal: &Signal) -> Point {
     }
 }
 
-/// The open context menu, the rename field and the consent dialog.
+/// The open context menu, the rename field, the settings panel and the
+/// consent dialog.
 #[derive(Default)]
 pub struct Popups {
     /// What the open menu is for, and where it opened.
     menu: Option<(Target, Point)>,
     rename: Option<Rename>,
+
+    /// Whether the settings panel is open, and whether it has given its
+    /// first toggle keyboard focus.
+    settings: Option<bool>,
 
     /// The consent request this viewer answered, until the server takes
     /// it out of the state.
@@ -296,6 +302,10 @@ impl Popups {
         });
     }
 
+    pub fn open_settings(&mut self) {
+        self.settings = Some(false);
+    }
+
     /// Builds what is open, sends the commands of what ran in it, and
     /// returns the actions the viewer takes itself. `zoomed` is the shown
     /// tab's zoomed pane.
@@ -315,6 +325,7 @@ impl Popups {
             }
         }
         self.rename_field(ui, link);
+        self.settings_panel(ui, chrome, link);
         self.consent(ui, &chrome.consent, link);
         actions
     }
@@ -341,36 +352,12 @@ impl Popups {
         let Some(rename) = &mut self.rename else {
             return;
         };
-        let cell = ui.text_size(" ", Face::Chrome);
-        let window = ui.rect(ui.id("decade.window")).unwrap_or_default();
-        let width = RENAME_WIDTH as i32 * cell.width;
-        let at = Point {
-            x: ((window.width - width) / 2).max(0),
-            y: window.height / 4,
-        };
-        let palette = ui.palette().clone();
         let id = ui.id("##rename");
         let field = ui.id("##rename field");
         let mut signal = None;
-        ui.layer(Layer::Popup, |ui| {
-            let spec = Spec {
-                id,
-                width: Length::Px(width),
-                height: Length::Children,
-                pad: [10, 6, 10, 10],
-                radius: 8,
-                float: Some(at),
-                look: Look {
-                    fill: Some(palette.raised_background),
-                    border: Some(palette.border),
-                    ..Look::default()
-                },
-                ..Spec::default()
-            };
-            ui.group(spec, |ui| {
-                ui.label(rename.renamed.title());
-                signal = Some(ui.field(field, &mut rename.text, "name"));
-            });
+        centred_box(ui, id, RENAME_WIDTH, |ui| {
+            ui.label(rename.renamed.title());
+            signal = Some(ui.field(field, &mut rename.text, "name"));
         });
         if !rename.focused {
             ui.focus(field);
@@ -384,19 +371,42 @@ impl Popups {
         {
             link.send(command);
         }
-        let outside = ui.rect(id).is_some_and(|rect| {
-            ui.events().iter().any(|event| match event {
-                Event::PointerButton {
-                    button: Button::Left,
-                    pressed: true,
-                    at,
-                    ..
-                } => !rect.contains(at.0, at.1),
-                _ => false,
-            })
-        });
-        if signal.submitted || signal.cancelled || outside {
+        if signal.submitted || signal.cancelled || pressed_outside(ui, id) {
             self.rename = None;
+        }
+    }
+
+    /// Builds the settings panel, a toggle for each of decade's settings,
+    /// and sends the settings when one changed.
+    fn settings_panel(&mut self, ui: &mut Ui, chrome: &Chrome, link: &Link) {
+        let Some(focused) = &mut self.settings else {
+            return;
+        };
+        let id = ui.id("##settings");
+        let mut follow_pointer = chrome.follow_pointer;
+        let mut side_buttons = chrome.side_buttons;
+        let mut first = None;
+        centred_box(ui, id, SETTINGS_WIDTH, |ui| {
+            ui.label("Settings");
+            first = Some(ui.toggle("Focus follows pointer", &mut follow_pointer));
+            ui.toggle("Side mouse buttons reach programs", &mut side_buttons);
+        });
+        if !*focused && let Some(first) = first {
+            ui.focus(first.id);
+            *focused = true;
+        }
+        if (follow_pointer, side_buttons) != (chrome.follow_pointer, chrome.side_buttons) {
+            link.send(ViewerMessage::Settings {
+                follow_pointer,
+                side_buttons,
+            });
+        }
+        let escape = ui
+            .events()
+            .iter()
+            .any(|event| matches!(event, Event::Key(key) if key.pressed && key.key == Key::Escape));
+        if escape || pressed_outside(ui, id) {
+            self.settings = None;
         }
     }
 
@@ -446,6 +456,52 @@ impl Popups {
     }
 }
 
+/// Builds a box `width` cells wide with `children` in it, on the popup
+/// layer, centred across the window a quarter of the way down.
+fn centred_box(ui: &mut Ui, id: Id, width: u16, children: impl FnOnce(&mut Ui)) {
+    let cell = ui.text_size(" ", Face::Chrome);
+    let window = ui.rect(ui.id("decade.window")).unwrap_or_default();
+    let width = width as i32 * cell.width;
+    let at = Point {
+        x: ((window.width - width) / 2).max(0),
+        y: window.height / 4,
+    };
+    let palette = ui.palette().clone();
+    ui.layer(Layer::Popup, |ui| {
+        let spec = Spec {
+            id,
+            width: Length::Px(width),
+            height: Length::Children,
+            pad: [10, 6, 10, 10],
+            radius: 8,
+            float: Some(at),
+            look: Look {
+                fill: Some(palette.raised_background),
+                border: Some(palette.border),
+                ..Look::default()
+            },
+            ..Spec::default()
+        };
+        ui.group(spec, children);
+    });
+}
+
+/// Whether the left button went down outside the box `id` in this build.
+fn pressed_outside(ui: &Ui, id: Id) -> bool {
+    let Some(rect) = ui.rect(id) else {
+        return false;
+    };
+    ui.events().iter().any(|event| match event {
+        Event::PointerButton {
+            button: Button::Left,
+            pressed: true,
+            at,
+            ..
+        } => !rect.contains(at.0, at.1),
+        _ => false,
+    })
+}
+
 /// Sends the command of `command` when it has one, or returns the action
 /// the viewer takes for it.
 fn run(command: Command, link: &Link) -> Option<Action> {
@@ -469,7 +525,7 @@ fn run(command: Command, link: &Link) -> Option<Action> {
 
 #[cfg(test)]
 mod tests {
-    use una::{Key, KeyEvent, Mods};
+    use una::{KeyEvent, Mods};
 
     use super::super::frames::{Text, click, find, frame};
     use super::*;
@@ -702,5 +758,35 @@ mod tests {
             popups.build(ui, &chrome, &link, None);
         });
         assert_eq!(sent(&receiver), ["Answer { request: 5, answer: Deny }"]);
+    }
+
+    #[test]
+    fn a_toggle_in_the_settings_panel_sends_both_settings_and_escape_closes_it() {
+        let mut chrome = chrome();
+        let settings = ServerMessage::Settings {
+            follow_pointer: true,
+            side_buttons: false,
+        };
+        chrome.apply(settings, 0);
+        let (link, receiver) = Link::pair();
+        let mut popups = Popups::default();
+        popups.open_settings();
+        let mut ui = Ui::new();
+        let mut step = |ui: &mut Ui, now_ms, events| -> Vec<Text> {
+            frame(ui, now_ms, events, |ui| {
+                popups.build(ui, &chrome, &link, None);
+            })
+        };
+        let texts = step(&mut ui, 0, Vec::new());
+        let (press, release) = click(find(&texts, "Side mouse buttons reach programs").unwrap());
+        step(&mut ui, 10, press);
+        step(&mut ui, 20, release);
+        assert_eq!(
+            sent(&receiver),
+            ["Settings { follow_pointer: true, side_buttons: true }"]
+        );
+        step(&mut ui, 30, vec![key(Key::Escape)]);
+        let texts = step(&mut ui, 40, Vec::new());
+        assert!(find(&texts, "Settings").is_none());
     }
 }

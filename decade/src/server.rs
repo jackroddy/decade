@@ -8,4 +8,5 @@ mod mcp;
 mod proc;
 mod save;
 mod scratch;
+mod settings;
 mod workspace;

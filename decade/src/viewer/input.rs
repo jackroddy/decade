@@ -43,6 +43,7 @@ pub enum Action {
     /// Opens the sidebar's field for a group's new name, or for a new
     /// group's name for 0.
     EditGroup(u32),
+    Settings,
 }
 
 /// decade's commands, with the chord each has unless una's settings give it another.
