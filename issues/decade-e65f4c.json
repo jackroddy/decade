@@ -18,7 +18,7 @@
   "lease_expires": "2026-11-29T05:37:22.249331112Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:50:46.28094935Z",
-  "updated_at": "2026-11-29T05:22:22.249331112Z",
+  "updated_at": "2026-11-29T05:41:39.217359514Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -39,6 +39,14 @@
       "commit": "4605830",
       "branch": "dev",
       "edited_at": "2026-11-29T04:15:15.754617529Z"
+    },
+    {
+      "id": "44e00c0a",
+      "at": "2026-11-29T05:41:39.217358764Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Landed in f5c47c1. `decade` with no arguments opens a una window. A headless run showed the server's pane buffers on una panes at one texel per pixel, inside una's outlines. A resize chord resized the client along with its pane.\n\nDecisions made on the way:\n\n- The viewer sets the pane modifier to Super with `Ui::set_pane_modifier` now. decade-52123d planned to wait for una-c971b0. una's default modifier is Ctrl. While Ctrl is held, una covers every pane with its grab box, so a Ctrl click never reached a client. The cost is that the pane bars flash during a slow Super chord until una-c971b0 lands.\n- The viewer sends `ready` for every shown pane on each build, as the spec's interim rule says. A first version sent one `ready` per presented frame. The server drops a `ready` for a pane whose client has not mapped yet, so a new pane stayed blank. una-5f63ad holds the pacing una lacks.\n- The reader thread waits up to a second on a frame's fence before it hands the frame to una's loop.\n- `Surface::view` scales a buffer whose size differs from its pane, so the whole buffer fits.\n- The viewer takes the window's size from its root box. The first `hello` goes out before Hyprland's first configure, so a `resize` follows straight after.\n\nNot checked: the pointer shape. The viewer calls `Surface::set_cursor` on the pane last named in `pointer`. A capture shows no cursor, so this needs Jack's eyes.\n\nA gap with no una issue: after a focus chord, the old server moved the host's pointer into the pane. una has no call that moves the pointer.",
+      "commit": "0352a3b",
+      "branch": "una"
     }
   ],
   "stamps": {
