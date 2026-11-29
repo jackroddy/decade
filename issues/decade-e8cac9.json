@@ -17,11 +17,20 @@
   "lease_expires": "2026-11-29T05:03:23.46076307Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:50:55.245031872Z",
-  "updated_at": "2026-11-29T04:48:23.46076307Z",
+  "updated_at": "2026-11-29T04:48:30.975678618Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "ce2f6ca2",
+      "at": "2026-11-29T04:48:30.975677958Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Jack waived his review of the version 2 spec so that work on decade-ecc356 could go on. The spec is `docs/viewer.md` as of 863f7b2, and the code follows it as written. Its section \"Choices for review\" lists each choice the draft made, for Jack to review later.",
+      "commit": "863f7b2",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
