@@ -7,13 +7,15 @@
   "priority": 2,
   "labels": [],
   "parent": "decade-abadd8",
-  "blocked_by": [],
+  "blocked_by": [
+    "decade-e8cac9"
+  ],
   "related": [],
   "assignee": null,
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.514312108Z",
-  "updated_at": "2026-11-28T20:51:33.514312108Z",
+  "updated_at": "2026-11-29T03:57:49.274250742Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
