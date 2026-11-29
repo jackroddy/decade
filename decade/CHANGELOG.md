@@ -262,10 +262,11 @@ command line and what the tool writes.
 - A press on a pane's name on the Ctrl bar starts a pane drag only once the
   pointer moves a few pixels. A double-click to rename no longer flashes
   the drag ghost.
-- decade saves workspaces at version 9 of its file. It saves whether
-  each workspace is asleep, the restore blocks of its programs, and
-  every scratch pane of each workspace. decade still reads the files of
-  earlier versions. A version 6 file's one scratch pane reads as a list
+- decade saves workspaces at version 10 of its file. It saves whether
+  each workspace is asleep, the restore blocks of its programs, every
+  scratch pane of each workspace, and the grid of cells the panes were
+  last sized on. A server that starts with no viewer sizes its panes on
+  that grid. decade still reads the files of earlier versions. A version 6 file's one scratch pane reads as a list
   of one. A coax session that a file of version 6 to 8 holds for a
   terminal reads as a terminal restore block. Its argv is `coax`, then
   coax's saved flags, then `--session <id>`, and its `cwd` is the

@@ -545,6 +545,17 @@ impl State {
                     return Ok(Vec::new());
                 };
                 self.sidebar_open = file.sidebar_open;
+                if let Some(saved) = file.cells {
+                    let cells = Cells {
+                        width: saved.width,
+                        height: saved.height,
+                        columns: saved.columns,
+                        rows: saved.rows,
+                    };
+                    if cells.fits() {
+                        self.cells = cells;
+                    }
+                }
                 self.groups = file.groups();
                 self.next_group = self.groups.len() as u32 + 1;
                 let area = self.pane_area();
@@ -1041,7 +1052,20 @@ impl State {
         let Some(path) = &self.save_path else {
             return;
         };
-        if let Err(error) = save::save(path, &self.workspaces, &self.groups, self.sidebar_open) {
+        let cells = save::SavedCells {
+            width: self.cells.width,
+            height: self.cells.height,
+            columns: self.cells.columns,
+            rows: self.cells.rows,
+        };
+        let saved = save::save(
+            path,
+            &self.workspaces,
+            &self.groups,
+            self.sidebar_open,
+            cells,
+        );
+        if let Err(error) = saved {
             eprintln!("decade: could not save to {}: {error}", path.display());
         }
     }

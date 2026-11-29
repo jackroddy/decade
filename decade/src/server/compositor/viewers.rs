@@ -662,6 +662,16 @@ pub(super) struct Cells {
     pub(super) rows: u32,
 }
 
+impl Cells {
+    /// Whether every size is one the socket accepts.
+    pub(super) fn fits(&self) -> bool {
+        (1..=MAX_CELL).contains(&self.width)
+            && (1..=MAX_CELL).contains(&self.height)
+            && (1..=MAX_LOGICAL).contains(&self.columns)
+            && (1..=MAX_LOGICAL).contains(&self.rows)
+    }
+}
+
 /// Record a key or button as held or let go.
 pub(super) fn hold(held: &mut Vec<u32>, code: u32, pressed: bool) {
     held.retain(|&other| other != code);
@@ -693,12 +703,13 @@ fn out_of_range(message: &ViewerMessage) -> Option<&'static str> {
             height,
             columns,
             rows,
-        } => {
-            (1..=MAX_CELL).contains(width)
-                && (1..=MAX_CELL).contains(height)
-                && (1..=MAX_LOGICAL).contains(columns)
-                && (1..=MAX_LOGICAL).contains(rows)
+        } => Cells {
+            width: *width,
+            height: *height,
+            columns: *columns,
+            rows: *rows,
         }
+        .fits(),
         ViewerMessage::Key { keycode, .. } => *keycode <= MAX_KEYCODE,
         ViewerMessage::Keys { keycodes, .. } => {
             keycodes.iter().all(|&keycode| keycode <= MAX_KEYCODE)
