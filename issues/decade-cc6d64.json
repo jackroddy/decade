@@ -1,11 +1,14 @@
 {
   "id": "decade-cc6d64",
   "title": "`decade-ui` is deleted once nothing uses it",
-  "body": "`decade-ui` is a crate in decade's workspace, about 5,000 lines. It holds the cell grid, `Scene` and its shapes, text rasterized to bitmaps, the overlay widgets and the pane tree. The server draws the chrome with it today. The server also keeps each workspace's layout in `decade-ui`'s types: `Layout` and `Pane` in `decade/src/server/workspace.rs`, and `Node` and `Axis` in `decade/src/server/save.rs`.\n\nUnder decade-ecc356 the viewer builds the chrome from una's widgets, and the server draws no chrome. Once nothing in decade imports `decade-ui`, the crate is deleted from the workspace.\n\n## Open\n\n- What type holds the layout in the server once `decade-ui` is gone. It could be una's `PaneTree`, which brings una into the server, or a plain tree of decade's own that the viewer turns into a `PaneTree`.",
+  "body": "`decade-ui` is a crate in decade's workspace, about 4,600 lines. It holds the cell grid, `Scene` and its shapes, text rasterized to bitmaps, the overlay widgets, the colour palette and the pane tree. Many parts of decade use it today.\n\n| user | what it takes from `decade-ui` |\n|---|---|\n| `decade/src/chrome/*.rs` | the overlay widgets, `Scene` and the palette, for every piece of chrome |\n| `decade/src/server/chrome/draw.rs`, `text.rs` and `decade/src/server/rounded.frag` | the painter that turns a `Scene` into smithay render elements, and its text cache and shader |\n| `decade/src/server/workspace.rs` | `Layout` and `Pane`, each tab's layout |\n| `decade/src/server/save.rs` | `Node`, `Axis` and `CellRect`, the saved layout |\n| `decade/src/server/compositor.rs`, `compositor/input.rs`, `compositor/render.rs` | pane input, drags, hit testing and drawing |\n| `decade/src/server/compositor/screenshot.rs` | `overlay::Dialog`, `Cursor` and `MenuKey`, for the consent dialogs |\n| `decade/src/server/compositor/record.rs` | `Recording`, the recording mark |\n| `decade/src/server/compositor/driving.rs` | `Driven`, the mark while an agent's input plays |\n| `decade/src/main.rs` (about line 92) and `decade/src/viewer.rs` | `palette::set` and the palette read from the Omarchy theme |\n\nUnder decade-ecc356 the viewer builds the chrome from una's widgets, and the server draws nothing but each pane's client. Each user above either moves to una in the viewer or loses its need for `decade-ui`.\n\n## Proposal\n\nOnce nothing in decade imports `decade-ui`, the crate is deleted from the workspace. The same change deletes `decade/src/chrome/`, `decade/src/server/chrome/draw.rs`, `decade/src/server/chrome/text.rs` and `decade/src/server/rounded.frag`.\n\nThe server's layout type replaces `Layout` and `Node` as decade-9e9783 settles.\n\n## Cost\n\n`save.rs` writes the layout with `decade-ui`'s `Node` and `Axis`, at format version 9. Changing the layout type changes that on-disk layout. Under decade's `CLAUDE.md` (\"Formats\") it bumps the format's version, and the reader keeps an arm for version 9 by default.\n\n## Done when\n\n`decade-ui` is gone from the workspace's members and from `decade/Cargo.toml`. `decade/src/chrome/`, `draw.rs`, `text.rs` and `rounded.frag` are deleted. The save format's version is bumped, and a version 9 file still loads.",
   "type": "task",
   "status": "open",
   "priority": 2,
-  "labels": [],
+  "labels": [
+    "decade",
+    "decade-ui"
+  ],
   "parent": "decade-ecc356",
   "blocked_by": [
     "decade-abadd8",
@@ -17,7 +20,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:17.031291518Z",
-  "updated_at": "2026-11-29T03:57:49.367443322Z",
+  "updated_at": "2026-11-29T04:00:35.060290992Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
