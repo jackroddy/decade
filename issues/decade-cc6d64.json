@@ -20,11 +20,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:17.031291518Z",
-  "updated_at": "2026-11-29T04:17:35.29361256Z",
+  "updated_at": "2026-11-29T06:19:58.099609716Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "6225d5a6",
+      "at": "2026-11-29T06:19:58.099608996Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "What still reads `decade/src/chrome/` and `decade-ui` after 1593160. Each needs a new home before the deletion.\n\n- `decade/src/viewer/palette.rs` uses `chrome::apps` and `chrome::menu::App` for the Launch group.\n- `decade/src/server/compositor/screenshot.rs` builds `decade_ui::overlay::Dialog` from `chrome::prompt` to get the question and detail it sends in `consent`. The viewer keeps its own answer labels in `decade/src/viewer/popups.rs`, so only the wording of the question and detail is left to move.\n- `chrome::frame::Group` is the server's group type in `compositor.rs`, `compositor/groups.rs` and `save.rs`.\n- The server's layout is `decade_ui::Layout`, `Pane`, `Node`, `Axis` and `CellRect`, in `workspace.rs`, `save.rs`, `compositor.rs`, `compositor/commands.rs` and `compositor/sync.rs`. `main.rs` sets `decade_ui::palette`.\n- `chrome::settings` and `chrome::panel` are dead. The server reads its settings from `decade/src/server/settings.rs` since 88a2212. `chrome::context_menu`, `chrome::rename` and `chrome::picker` have no callers since 4874199 and 1593160.",
+      "commit": "1593160",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
