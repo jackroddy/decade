@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-07T08:33:59.965791301Z",
-  "updated_at": "2026-11-29T04:01:22.579459956Z",
+  "updated_at": "2026-11-29T04:18:54.482188683Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -40,9 +40,10 @@
       "id": "55e78df4",
       "at": "2026-11-29T04:01:22.579459006Z",
       "author": "Jack Roddy/efe3120d",
-      "text": "The macOS target is dropped. Jack no longer wants a Mac viewer, as una-eaca2d in una's foam records. Under decade-ecc356 the viewer is a una app, which runs on Wayland only. A remote viewer, if it is ever built, would be the same una app on another Linux machine.",
+      "text": "Jack dropped the macOS target. He no longer wants a Mac viewer. una-eaca2d in una's foam records this. Under decade-ecc356 the viewer is a una app. una runs on Wayland only. If anyone ever builds a remote viewer, it would be the same una app on another Linux machine.",
       "commit": "4605830",
-      "branch": "dev"
+      "branch": "dev",
+      "edited_at": "2026-11-29T04:18:54.482188473Z"
     }
   ],
   "stamps": {
