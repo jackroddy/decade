@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-29T06:14:16.832624919Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.52832014Z",
-  "updated_at": "2026-11-29T06:02:56.520453958Z",
+  "updated_at": "2026-11-29T06:02:56.53413305Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -35,6 +35,14 @@
       "at": "2026-11-29T06:02:56.520453338Z",
       "author": "Jack Roddy/efe3120d",
       "text": "Gaps where una's palette differs from the old one. No una issue covers any of them, and none blocks behaviour.\n\n- Rows carry no icon, and a row that closes something is not coloured as destructive.\n- The old browser's header read \"Change directory of NAME\". una shows the group's title, \"Change directory\", without the name.\n- una draws its own hint line in place of the old \"tab complete · enter open · esc back\".",
+      "commit": "c5a52e5",
+      "branch": "una"
+    },
+    {
+      "id": "1ab243a9",
+      "at": "2026-11-29T06:02:56.53413238Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Checked on the headless output. The script pressed Super+Shift+Space, and Hyprland's `send_key_state` typed \"new w\" and Return into una. A capture showed the palette filtered by \"new\" with \"Open a new pane\", \"Open a new tab\", \"Open a shell in a new pane tab\" and \"New workspace ›\". A later capture showed the New workspace group with \"/\" typed. It listed \"Open /\" first, then bin, boot, dev, etc, home, lib, lib64, mnt and opt. The tests in `palette.rs` drive `Ui::frame` with Enter for Launch, New workspace and Change directory.",
       "commit": "c5a52e5",
       "branch": "una"
     }
