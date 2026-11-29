@@ -105,6 +105,7 @@ impl Pool {
             .collect();
         let format = dmabuf.format();
         let message = ServerMessage::Buffer {
+            pane: 0,
             id,
             width,
             height,
@@ -141,7 +142,10 @@ impl Pool {
         self.slots.retain(|slot| {
             let stale = !slot.lent && slot.size != size;
             if stale {
-                let _ = outbox.push_server_message(ServerMessage::Forget { id: slot.id });
+                let _ = outbox.push_server_message(ServerMessage::Forget {
+                    pane: 0,
+                    id: slot.id,
+                });
             }
             !stale
         });
@@ -152,7 +156,7 @@ impl Pool {
     pub fn failed(&mut self, id: u32, outbox: &mut Outbox) {
         self.linear = true;
         self.slots.retain(|slot| slot.id != id);
-        let _ = outbox.push_server_message(ServerMessage::Forget { id });
+        let _ = outbox.push_server_message(ServerMessage::Forget { pane: 0, id });
     }
 }
 
@@ -204,7 +208,7 @@ mod tests {
         while decoder.receive(&theirs).unwrap() {}
         let mut ids = Vec::new();
         while let Some(message) = decoder.next_server_message().unwrap() {
-            if let ServerMessage::Forget { id } = message {
+            if let ServerMessage::Forget { id, .. } = message {
                 ids.push(id);
             }
         }

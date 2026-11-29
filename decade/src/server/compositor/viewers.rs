@@ -240,17 +240,6 @@ impl State {
         let factor = scale as f64 / SCALE as f64;
         let physical = |logical: u32| (logical as f64 * factor).round() as u32;
         self.resized(physical(width), physical(height), factor);
-        let ids: Vec<usize> = self.welcomed().collect();
-        for id in ids {
-            self.send(
-                id,
-                ServerMessage::Output {
-                    width,
-                    height,
-                    scale,
-                },
-            );
-        }
     }
 
     fn viewer_message(&mut self, id: usize, message: ViewerMessage) {
@@ -283,7 +272,7 @@ impl State {
                 }
                 self.set_active(Some(id));
             }
-            ViewerMessage::BufferFailed { id: buffer } => {
+            ViewerMessage::BufferFailed { id: buffer, .. } => {
                 if let Some(viewer) = self.viewers.get_mut(&id) {
                     viewer.pool.failed(buffer, &mut viewer.outbox);
                     viewer.ready = true;
@@ -295,7 +284,7 @@ impl State {
                     viewer.pool.release(buffer, self.size, &mut viewer.outbox);
                 }
             }
-            ViewerMessage::Ready => {
+            ViewerMessage::Ready { .. } => {
                 if let Some(viewer) = self.viewers.get_mut(&id) {
                     viewer.ready = true;
                 }
@@ -326,7 +315,7 @@ impl State {
                 }
                 self.stop_repeat();
             }
-            ViewerMessage::Pointer { time, x, y } => {
+            ViewerMessage::Pointer { time, x, y, .. } => {
                 let location = Point::<f64, Physical>::from((x, y)).to_logical(self.scale);
                 self.pointer_moved(location, time);
             }
@@ -334,6 +323,7 @@ impl State {
                 time,
                 button,
                 pressed,
+                ..
             } => {
                 self.make_active(id);
                 if let Some(viewer) = self.viewers.get_mut(&id) {
@@ -391,6 +381,7 @@ impl State {
                 eprintln!("decade: a viewer reported an error: {message}");
                 self.viewer_gone(id);
             }
+            _ => {}
         }
     }
 
@@ -408,8 +399,8 @@ impl State {
 
     /// Answer a viewer's hello and send it what a new viewer needs.
     fn welcome(&mut self, id: usize, version: u32, logical: (u32, u32), scale: u32) {
-        if version == 0 {
-            self.viewer_failed(id, "decade speaks protocol version 1");
+        if version < wire::VERSION {
+            self.viewer_failed(id, "decade speaks protocol version 2");
             return;
         }
         if let Some(viewer) = self.viewers.get_mut(&id) {
@@ -420,7 +411,6 @@ impl State {
         }
         let version = version.min(wire::VERSION);
         self.send(id, ServerMessage::Welcome { version });
-        self.send(id, self.workspace_list());
         self.set_shown(id, self.workspaces[0].id);
         self.make_active(id);
         self.send_cursor(id);
@@ -517,9 +507,11 @@ impl State {
         viewer.pool.lend(buffer);
         viewer.ready = false;
         viewer.wants_frame = animating;
-        let _ = viewer
-            .outbox
-            .push_server_message(ServerMessage::Frame { id: buffer, fence });
+        let _ = viewer.outbox.push_server_message(ServerMessage::Frame {
+            pane: 0,
+            id: buffer,
+            fence,
+        });
     }
 
     pub(super) fn send_cursor(&mut self, id: usize) {

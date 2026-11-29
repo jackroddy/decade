@@ -212,13 +212,19 @@ impl Session {
 
     fn pointer(&mut self, x: f64, y: f64) -> Result<(), String> {
         let time = self.time();
-        self.send(ViewerMessage::Pointer { time, x, y })?;
+        self.send(ViewerMessage::Pointer {
+            time,
+            pane: 0,
+            x,
+            y,
+        })?;
         self.pump(STEP / 3)
     }
 
     fn button(&mut self, button: u32, pressed: bool) -> Result<(), String> {
         let time = self.time();
         self.send(ViewerMessage::Button {
+            pane: 0,
             time,
             button,
             pressed,
@@ -282,7 +288,7 @@ impl Session {
                     .ok_or("the server sent a buffer with no planes")?;
                 self.buffers.insert(id, dmabuf);
             }
-            ServerMessage::Forget { id } => {
+            ServerMessage::Forget { id, .. } => {
                 self.buffers.remove(&id);
             }
             ServerMessage::Frame { id, fence, .. } => {
@@ -293,8 +299,12 @@ impl Session {
                 if let Some(mut dmabuf) = self.buffers.get(&id).cloned() {
                     self.latest = Some(read(&mut self.gpu, &mut dmabuf)?);
                 }
-                self.send(ViewerMessage::Release { id, fence: None })?;
-                self.send(ViewerMessage::Ready)?;
+                self.send(ViewerMessage::Release {
+                    pane: 0,
+                    id,
+                    fence: None,
+                })?;
+                self.send(ViewerMessage::Ready { pane: 0 })?;
             }
             ServerMessage::Error { message, .. } | ServerMessage::Close { message, .. } => {
                 return Err(message);

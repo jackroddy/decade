@@ -92,7 +92,7 @@ use crate::server::mcp;
 use crate::server::proc;
 use crate::server::save::{self, TerminalTab};
 use crate::server::workspace::{self, Layout, Pane, PaneAction, Workspace};
-use crate::wire::{self, OUTBOX_RETRY, ServerMessage};
+use crate::wire::OUTBOX_RETRY;
 use decade_channel::{AgentState, Restore};
 use decade_ui::BarButton;
 use decade_ui::overlay::{ContextMenu, NameField};
@@ -780,19 +780,6 @@ impl State {
             })
     }
 
-    fn workspace_list(&self) -> ServerMessage {
-        ServerMessage::Workspaces {
-            workspaces: self
-                .workspaces
-                .iter()
-                .map(|workspace| wire::Workspace {
-                    id: workspace.id,
-                    name: workspace.name.clone(),
-                })
-                .collect(),
-        }
-    }
-
     fn add_workspace(&mut self, cwd: PathBuf) -> u32 {
         let id = self.next_workspace;
         self.next_workspace += 1;
@@ -806,10 +793,6 @@ impl State {
     }
 
     fn send_workspace_list(&mut self) {
-        let viewers: Vec<usize> = self.welcomed().collect();
-        for viewer in viewers {
-            self.send(viewer, self.workspace_list());
-        }
         self.schedule_save();
     }
 

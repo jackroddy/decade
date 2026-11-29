@@ -46,10 +46,6 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1},
     zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
 };
-use wayland_protocols::wp::pointer_constraints::zv1::client::{
-    zwp_locked_pointer_v1::{self, ZwpLockedPointerV1},
-    zwp_pointer_constraints_v1::{Lifetime, ZwpPointerConstraintsV1},
-};
 use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
 use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 use wayland_protocols::wp::viewporter::client::{
@@ -252,12 +248,6 @@ impl Fit {
         let (x_scale, y_scale) = self.scale();
         ((x - self.x as f64) * x_scale, (y - self.y as f64) * y_scale)
     }
-
-    /// Convert physical pixels of the frame to a window-local position.
-    fn to_window(&self, x: f64, y: f64) -> (f64, f64) {
-        let (x_scale, y_scale) = self.scale();
-        (x / x_scale + self.x as f64, y / y_scale + self.y as f64)
-    }
 }
 
 fn shape(name: &str) -> Shape {
@@ -368,10 +358,6 @@ struct Pointer {
     /// The scroll on each axis in the current pointer frame, vertical first.
     scroll: [Scroll; 2],
     scroll_source: u32,
-    constraints: Option<ZwpPointerConstraintsV1>,
-
-    /// The lock that moves the pointer when it ends, until the host locks.
-    lock: Option<ZwpLockedPointerV1>,
 }
 
 #[derive(Default)]
@@ -420,10 +406,7 @@ impl Frames {
 }
 
 impl Pointer {
-    fn new(
-        shape_manager: Option<WpCursorShapeManagerV1>,
-        constraints: Option<ZwpPointerConstraintsV1>,
-    ) -> Pointer {
+    fn new(shape_manager: Option<WpCursorShapeManagerV1>) -> Pointer {
         Pointer {
             shape_manager,
             pointer: None,
@@ -433,14 +416,6 @@ impl Pointer {
             cursor: Some(Shape::Default),
             scroll: [Scroll::default(), Scroll::default()],
             scroll_source: 0,
-            constraints,
-            lock: None,
-        }
-    }
-
-    fn unlock(&mut self) {
-        if let Some(lock) = self.lock.take() {
-            lock.destroy();
         }
     }
 
@@ -530,6 +505,7 @@ impl Pointer {
             }
             let factor = if axis == 0 { scale.1 } else { scale.0 };
             messages.push(ViewerMessage::Scroll(wire::Scroll {
+                pane: 0,
                 time: scroll.time,
                 source,
                 axis: axis as u32,
@@ -567,7 +543,6 @@ impl Viewer {
         let shape_manager: Option<WpCursorShapeManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
         let inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1> =
             globals.bind(&qh, 1..=1, ()).ok();
-        let constraints: Option<ZwpPointerConstraintsV1> = globals.bind(&qh, 1..=1, ()).ok();
 
         let subcompositor =
             SubcompositorState::bind(compositor.wl_compositor().clone(), globals, &qh)
@@ -621,7 +596,7 @@ impl Viewer {
             repeat: None,
             frames: Frames::default(),
             seat,
-            pointer: Pointer::new(shape_manager, constraints),
+            pointer: Pointer::new(shape_manager),
             keyboard: None,
             keys: Keys::default(),
             clipboard,
@@ -716,7 +691,6 @@ impl Viewer {
                 self.exit = Some(0);
             }
             ServerMessage::Listing { .. } => {}
-            ServerMessage::Warp { x, y } => self.warp(x, y),
             ServerMessage::Welcome { .. } => {
                 self.welcomed = true;
                 self.sync_size();
@@ -733,7 +707,7 @@ impl Viewer {
                 planes,
                 ..
             } => self.import(id, width, height, format, modifier, &planes),
-            ServerMessage::Forget { id } => self.frames.forget(id),
+            ServerMessage::Forget { id, .. } => self.frames.forget(id),
             ServerMessage::Frame { id, fence, .. } => self.frame(id, fence),
             ServerMessage::CursorShape { shape: name } => self.set_cursor(Some(shape(&name))),
             ServerMessage::CursorHidden => self.set_cursor(None),
@@ -749,9 +723,7 @@ impl Viewer {
                 mime,
                 fd,
             } => self.server_request(selection, serial, mime, fd),
-            ServerMessage::Output { .. }
-            | ServerMessage::Workspaces { .. }
-            | ServerMessage::Showing { .. } => {}
+            _ => {}
         }
     }
 
@@ -765,7 +737,7 @@ impl Viewer {
         planes: &[Plane],
     ) {
         let Ok(params) = self.dmabuf_state.create_params(&self.qh) else {
-            self.send(ViewerMessage::BufferFailed { id });
+            self.send(ViewerMessage::BufferFailed { pane: 0, id });
             return;
         };
         for (index, plane) in planes.iter().enumerate() {
@@ -796,11 +768,16 @@ impl Viewer {
 
     fn frame(&mut self, id: u32, fence: Option<OwnedFd>) {
         if !self.frames.buffers.contains_key(&id) {
-            self.send(ViewerMessage::Release { id, fence: None });
+            self.send(ViewerMessage::Release {
+                pane: 0,
+                id,
+                fence: None,
+            });
             return;
         }
         if let Some(old) = self.take_pending() {
             self.send(ViewerMessage::Release {
+                pane: 0,
                 id: old,
                 fence: None,
             });
@@ -959,29 +936,6 @@ impl Viewer {
     /// Move the host's pointer to `x`, `y` in the frame, while the pointer
     /// is in the window: lock the pointer with the place as its position
     /// hint, and end the lock once the host has locked it.
-    fn warp(&mut self, x: f64, y: f64) {
-        let (Some(constraints), Some(pointer), Some(_)) = (
-            &self.pointer.constraints,
-            &self.pointer.pointer,
-            self.pointer.enter_serial,
-        ) else {
-            return;
-        };
-
-        // a second lock on the same surface and pointer is a
-        // protocol error, so the one that never took hold goes first
-        if let Some(lock) = self.pointer.lock.take() {
-            lock.destroy();
-        }
-        let (x, y) = self.fit().to_window(x, y);
-        let surface = self.window.wl_surface();
-        let lock =
-            constraints.lock_pointer(surface, pointer, None, Lifetime::Oneshot, &self.qh, ());
-        lock.set_cursor_position_hint(x, y);
-        surface.commit();
-        self.pointer.lock = Some(lock);
-    }
-
     fn pointer_event(&mut self, event: wl_pointer::Event) {
         match event {
             wl_pointer::Event::Enter {
@@ -994,11 +948,15 @@ impl Viewer {
                 self.pointer.apply_cursor();
                 let (x, y) = self.fit().to_frame(surface_x, surface_y);
                 let time = self.pointer.time;
-                self.input(ViewerMessage::Pointer { time, x, y });
+                self.input(ViewerMessage::Pointer {
+                    time,
+                    pane: 0,
+                    x,
+                    y,
+                });
             }
             wl_pointer::Event::Leave { .. } => {
                 self.pointer.enter_serial = None;
-                self.pointer.unlock();
                 self.input(ViewerMessage::PointerLeft);
             }
             wl_pointer::Event::Motion {
@@ -1008,7 +966,12 @@ impl Viewer {
             } => {
                 self.pointer.time = time;
                 let (x, y) = self.fit().to_frame(surface_x, surface_y);
-                self.input(ViewerMessage::Pointer { time, x, y });
+                self.input(ViewerMessage::Pointer {
+                    time,
+                    pane: 0,
+                    x,
+                    y,
+                });
             }
             wl_pointer::Event::Button {
                 serial,
@@ -1020,6 +983,7 @@ impl Viewer {
                 self.input_serial(serial);
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
                 self.input(ViewerMessage::Button {
+                    pane: 0,
                     time,
                     button,
                     pressed,
@@ -1119,7 +1083,7 @@ impl CompositorHandler for Viewer {
     }
 
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: u32) {
-        self.send(ViewerMessage::Ready);
+        self.send(ViewerMessage::Ready { pane: 0 });
     }
 
     fn surface_enter(
@@ -1232,10 +1196,10 @@ impl DmabufHandler for Viewer {
             return;
         };
         self.frames.forget(id);
-        self.send(ViewerMessage::BufferFailed { id });
+        self.send(ViewerMessage::BufferFailed { pane: 0, id });
         if self.frames.is_pending(id) {
             self.take_pending();
-            self.send(ViewerMessage::Ready);
+            self.send(ViewerMessage::Ready { pane: 0 });
         }
     }
 
@@ -1247,7 +1211,11 @@ impl DmabufHandler for Viewer {
             .find(|(_, imported)| imported.buffer.as_ref() == Some(buffer))
             .map(|(&id, _)| id);
         if let Some(id) = released {
-            self.send(ViewerMessage::Release { id, fence: None });
+            self.send(ViewerMessage::Release {
+                pane: 0,
+                id,
+                fence: None,
+            });
         }
     }
 }
@@ -1311,25 +1279,6 @@ impl Dispatch<WlPointer, ()> for Viewer {
     }
 }
 
-impl Dispatch<ZwpLockedPointerV1, ()> for Viewer {
-    fn event(
-        viewer: &mut Self,
-        lock: &ZwpLockedPointerV1,
-        event: zwp_locked_pointer_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let ended = matches!(
-            event,
-            zwp_locked_pointer_v1::Event::Locked | zwp_locked_pointer_v1::Event::Unlocked
-        );
-        if ended && viewer.pointer.lock.as_ref() == Some(lock) {
-            viewer.pointer.unlock();
-        }
-    }
-}
-
 impl Dispatch<WlKeyboard, ()> for Viewer {
     fn event(
         viewer: &mut Self,
@@ -1388,7 +1337,6 @@ no_events!(
     WpCursorShapeDeviceV1,
     ZwpKeyboardShortcutsInhibitManagerV1,
     ZwpKeyboardShortcutsInhibitorV1,
-    ZwpPointerConstraintsV1,
     WlDataDeviceManager,
     ZwpPrimarySelectionDeviceManagerV1,
 );
@@ -1437,17 +1385,8 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_position_maps_back_to_the_window_place_it_came_from() {
-        let fit = Fit::new((500, 1000), (800, 400), (1600, 800));
-        assert_eq!(fit.to_window(0.0, 1000.0), (300.0, 400.0));
-        assert_eq!(fit.to_window(250.0, 500.0), (400.0, 200.0));
-        let whole = Fit::new((1600, 800), (800, 400), (1600, 800));
-        assert_eq!(whole.to_window(800.0, 400.0), (400.0, 200.0));
-    }
-
-    #[test]
     fn a_pointer_frame_sends_one_scroll_per_moved_axis_in_frame_pixels() {
-        let mut pointer = Pointer::new(None, None);
+        let mut pointer = Pointer::new(None);
         let vertical = WEnum::Value(wl_pointer::Axis::VerticalScroll);
         pointer.scroll_event(wl_pointer::Event::AxisSource {
             axis_source: WEnum::Value(wl_pointer::AxisSource::Finger),
@@ -1473,6 +1412,7 @@ mod tests {
         let messages = pointer.take_scroll((2.0, 1.5));
         let [
             ViewerMessage::Scroll(wire::Scroll {
+                pane: 0,
                 time,
                 source,
                 axis,
@@ -1494,7 +1434,7 @@ mod tests {
 
     #[test]
     fn a_horizontal_stop_is_sent_with_no_distance_and_keeps_its_inverted_direction() {
-        let mut pointer = Pointer::new(None, None);
+        let mut pointer = Pointer::new(None);
         let horizontal = WEnum::Value(wl_pointer::Axis::HorizontalScroll);
         pointer.scroll_event(wl_pointer::Event::AxisRelativeDirection {
             axis: horizontal,
@@ -1507,6 +1447,7 @@ mod tests {
         let messages = pointer.take_scroll((2.0, 1.5));
         let [
             ViewerMessage::Scroll(wire::Scroll {
+                pane: 0,
                 time,
                 axis,
                 amount,
