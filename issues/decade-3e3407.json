@@ -17,7 +17,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:56:38.914734966Z",
-  "updated_at": "2026-11-29T05:42:16.051781951Z",
+  "updated_at": "2026-11-29T06:32:00.133850749Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -36,6 +36,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "The code part landed. f5c47c1 adds `decade --script FILE` and removes `decade script`. 0352a3b makes `scripts/devscreen` rename the new output's workspace to `headless-dev`.\n\n## What the script mode does\n\nThe viewer reads the script before it connects. It plays the script on a thread once the server's state has arrived, then closes. Each step's events go into the viewer's own routing, as if the host had sent them. They reach the panes' programs and decade's chords. una's widgets never see them, because una has no way to take an injected event. No una issue covers that yet. A pane drag, a click on a pane's tab or a click in the palette therefore cannot be scripted. For keys, Hyprland's `send_key_state` reaches una itself, and the test run of 9:10 pm used it.\n\n| step | does |\n|---|---|\n| `key CHORD` | presses a chord such as `super+shift+t` or `Return` |\n| `type TEXT` | types US-keyboard characters |\n| `move X Y`, `click X Y`, `right-click X Y` | in the window's pixels |\n| `drag X1 Y1 X2 Y2` | a left drag in nine moves |\n| `scroll X Y NOTCHES` | wheel notches, down when positive |\n| `wait MS` | waits |\n| `shot FILE` | saves an image of the viewer's window |\n\n## Captures need the window, not the output\n\nJack's session was locked during this run, and his screens were off. A capture of `headless-dev` with `grim -o` showed only black while the output's DPMS was off. With DPMS on, it showed the lock screen, which covers every output. `grim -T ID` captures one toplevel, and Hyprland renders it even under the lock. ID is the window's `stableId` from `hyprctl -j clients`. `shot` finds the viewer's own window there by its pid. `scripts/devscreen shot` still captures the output, so it fails while the session is locked.\n\n## Check recipe\n\nRun from the workspace root with a debug build. Inside a decade pane, the host's Wayland socket is `/run/user/$(id -u)/wayland-1`, so check with `ls` first.\n\n```sh\nD=$PWD/tmp-claude/<task>\nmkdir -p \"$D/run\" \"$D/state\" && chmod 700 \"$D/run\"\nsetsid -f sh -c \"env -u DECADE_SOCKET -u DECADE_PANE -u DECADE_WORKSPACE -u DECADE_MCP \\\n  XDG_RUNTIME_DIR=$D/run XDG_STATE_HOME=$D/state \\\n  dbus-run-session -- target/debug/decade server > $D/server.log 2>&1\"\nscripts/devscreen on\nenv -u DECADE_SOCKET -u DECADE_PANE -u DECADE_WORKSPACE -u DECADE_MCP \\\n  XDG_RUNTIME_DIR=$D/run WAYLAND_DISPLAY=/run/user/$(id -u)/wayland-1 \\\n  target/debug/decade --class decade-dev --script $D/check.script\n```\n\nThen read each PNG that `shot` wrote. To clean up, kill with SIGKILL every process whose `/proc/PID/environ` holds `XDG_RUNTIME_DIR=$D/run`. Then run `scripts/devscreen off` and check that `special:magic` is back on DP-3.\n\n## The CLAUDE.md proposal\n\nThe \"Running decade\" edit above should now name `decade --script FILE` and its `shot` step in place of `decade script`. It still waits for Jack, so the issue stays open.",
       "commit": "0352a3b",
+      "branch": "una"
+    },
+    {
+      "id": "3326eac6",
+      "at": "2026-11-29T06:32:00.133850019Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "More `CLAUDE.md` wording for Jack, now that 354ee89 has deleted `decade-ui` and `decade/src/chrome/`. These add to the proposed edits in the body and still wait for his answer.\n\n- The opening paragraph. It says the workspace has three crates and describes `decade-ui`. Proposed: \"A cargo workspace of two crates, each in a directory of its own name. `decade` is a Wayland compositor nested in a window whose panes are other programs. Its viewer builds all of decade's chrome from una's widgets. `decade-channel` is the client side of its socket as a library, for programs that run in those panes and speak the protocol in `docs/protocol.md`.\" The sentences on `docs/`, `scripts/` and decade-apps stay.\n- The labels paragraph. Proposed: \"The labels are `decade` and `decade-channel`.\" Closed issues keep `decade-ui` as history.\n- \"UI toolkit\". The body already proposes replacing it. The sentences on `decade/src/chrome/`, smithay and `crate::server` go with it.\n- \"checks\". The first two commands are `cargo fmt --all`. The memory `cargo-fmt-all-reaches-una` records that this also formats una's working tree. Proposed: `cargo fmt -p decade -p decade-channel`, and the same with `--check`.",
+      "commit": "950f2fa",
       "branch": "una"
     }
   ],
