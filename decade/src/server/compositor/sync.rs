@@ -57,17 +57,6 @@ enum Item {
     Sidebar,
 }
 
-/// The id of workspace or group `id` on the viewer socket, where 0 means
-/// none.
-pub(super) fn wire_id(id: u32) -> u32 {
-    id + 1
-}
-
-/// The workspace or group the socket's `id` names, or `None` for 0.
-pub(super) fn server_id(id: u32) -> Option<u32> {
-    id.checked_sub(1)
-}
-
 impl State {
     /// Send every viewer what changed in the chrome state since the last
     /// time.
@@ -134,7 +123,7 @@ impl State {
                 eprintln!("decade: a message to a viewer could not be encoded");
             }
         }
-        let showing = wire_id(viewer.workspace);
+        let showing = viewer.workspace;
         let _ = (viewer.outbox).push_server_message(ServerMessage::Showing { id: showing });
     }
 
@@ -143,7 +132,7 @@ impl State {
         let mut chrome = Chrome {
             groups: (self.groups.iter())
                 .map(|group| wire::Group {
-                    id: wire_id(group.id),
+                    id: group.id,
                     name: group.name.clone(),
                     folded: group.folded,
                 })
@@ -153,7 +142,7 @@ impl State {
             ..Chrome::default()
         };
         for workspace in &self.workspaces {
-            let id = wire_id(workspace.id);
+            let id = workspace.id;
             chrome.order.push(id);
             chrome.workspaces.insert(id, workspace_record(workspace));
             for tab in &workspace.tabs {
@@ -234,11 +223,11 @@ fn pane_id(workspace: &Workspace, name: &str) -> u32 {
 
 fn workspace_record(workspace: &Workspace) -> wire::Workspace {
     wire::Workspace {
-        id: wire_id(workspace.id),
+        id: workspace.id,
         name: workspace.name.clone(),
         cwd: workspace.cwd.display().to_string(),
         branch: workspace.branch.clone().unwrap_or_default(),
-        group: workspace.group.map_or(0, wire_id),
+        group: workspace.group.unwrap_or(0),
         asleep: workspace.asleep.is_some(),
         tab: workspace.tabs[workspace.active_tab].id,
         tabs: workspace.tabs.iter().map(|tab| tab.id).collect(),
@@ -278,7 +267,7 @@ fn tab_record(workspace: &Workspace, tab: &Tab) -> wire::Tab {
         .collect();
     wire::Tab {
         id: tab.id,
-        workspace: wire_id(workspace.id),
+        workspace: workspace.id,
         seen: 0,
         name: tab.name.clone().unwrap_or_default(),
         focused: id(layout.focused),
@@ -567,7 +556,7 @@ mod tests {
     use crate::server::workspace::tests::AREA;
 
     fn workspace() -> Workspace {
-        let mut workspace = Workspace::new(4, PathBuf::from("/srv/decade"), AREA);
+        let mut workspace = Workspace::new(5, PathBuf::from("/srv/decade"), AREA);
         workspace.add_pane(0, 0, "code", None);
         workspace
     }
@@ -604,7 +593,7 @@ mod tests {
     #[test]
     fn a_workspace_names_its_shown_tab_and_its_group_by_socket_id() {
         let mut workspace = workspace();
-        workspace.group = Some(0);
+        workspace.group = Some(1);
         let record = workspace_record(&workspace);
         assert_eq!((record.id, record.group), (5, 1));
         assert_eq!(record.tab, workspace.tabs[0].id);
@@ -614,7 +603,7 @@ mod tests {
 
     fn chrome(workspace: &Workspace) -> Chrome {
         let mut chrome = Chrome::default();
-        let id = wire_id(workspace.id);
+        let id = workspace.id;
         chrome.order.push(id);
         chrome.workspaces.insert(id, workspace_record(workspace));
         for tab in &workspace.tabs {

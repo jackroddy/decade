@@ -277,10 +277,10 @@ pub fn run() {
         sockets: HashMap::new(),
         next_client: 0,
         children: Children::new(socket_name, runtime, mcp),
-        next_workspace: 0,
+        next_workspace: 1,
         workspaces: Vec::new(),
         groups: Vec::new(),
-        next_group: 0,
+        next_group: 1,
         asking: None,
         next_request: 0,
         sent: sync::Chrome::default(),
@@ -546,10 +546,10 @@ impl State {
                 };
                 self.sidebar_open = file.sidebar_open;
                 self.groups = file.groups();
-                self.next_group = self.groups.len() as u32;
+                self.next_group = self.groups.len() as u32 + 1;
                 let area = self.pane_area();
                 (file.workspaces.iter().enumerate())
-                    .map(|(id, saved)| saved.workspace(id as u32, area, &self.groups))
+                    .map(|(index, saved)| saved.workspace(index as u32 + 1, area, &self.groups))
                     .collect::<Result<Vec<_>, String>>()
             });
             match restored {
@@ -571,7 +571,7 @@ impl State {
                     self.save_path = None;
                     self.sidebar_open = true;
                     self.groups.clear();
-                    self.next_group = 0;
+                    self.next_group = 1;
                 }
             }
         }

@@ -199,6 +199,8 @@ command line and what the tool writes.
   person's input and forwards each event to the pane it lands on. The
   viewer that `decade` starts with no arguments cannot show these
   buffers. A viewer built on una replaces it.
+- Workspaces and groups are numbered from 1. `decade list` shows the
+  new numbers, and so do the app ids decade gives its terminals.
 - A screenshot, and each frame of a recording, is the pane's client
   rendered on its own. Before, decade cut the pane out of a render of
   the whole window.

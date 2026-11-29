@@ -14,7 +14,7 @@ use crate::wire::{
 };
 
 use super::input::Repeat;
-use super::{State, popups_over, send_frames_surface_tree, sync};
+use super::{State, popups_over, send_frames_surface_tree};
 
 const MAX_KEYCODE: u32 = 0xffff;
 const MAX_LOGICAL: u32 = 16384;
@@ -200,12 +200,7 @@ impl State {
         if let Some(entry) = self.viewers.get_mut(&viewer) {
             entry.workspace = workspace;
         }
-        self.send(
-            viewer,
-            ServerMessage::Showing {
-                id: sync::wire_id(workspace),
-            },
-        );
+        self.send(viewer, ServerMessage::Showing { id: workspace });
     }
 
     pub(super) fn show(&mut self, viewer: usize, workspace: u32) {
@@ -386,7 +381,7 @@ impl State {
     fn listing(&self) -> Vec<wire::Listed> {
         (self.workspaces.iter())
             .map(|workspace| wire::Listed {
-                id: sync::wire_id(workspace.id),
+                id: workspace.id,
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.display().to_string(),
                 panes: workspace.panes().count() as u32,

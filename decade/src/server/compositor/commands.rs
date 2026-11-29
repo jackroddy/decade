@@ -6,7 +6,6 @@ use decade_ui::{Axis, Node};
 use crate::wire::{self, Layout, ViewerMessage};
 
 use super::State;
-use super::sync::server_id;
 
 impl State {
     /// Apply a command from viewer `viewer`. A command that names
@@ -49,12 +48,12 @@ impl State {
                 }
             }
             ViewerMessage::Launch { workspace, args } => {
-                if let Some(index) = self.workspace_of(workspace) {
+                if let Some(index) = self.workspace_index(workspace) {
                     self.launch(index, &args);
                 }
             }
             ViewerMessage::NewTab { workspace } => {
-                if let Some(index) = self.workspace_of(workspace) {
+                if let Some(index) = self.workspace_index(workspace) {
                     self.new_tab(index);
                 }
             }
@@ -70,9 +69,7 @@ impl State {
                 }
             }
             ViewerMessage::ShowWorkspace { workspace } => {
-                if let Some(id) = server_id(workspace) {
-                    self.show(viewer, id);
-                }
+                self.show(viewer, workspace);
             }
             ViewerMessage::NewWorkspace { cwd } => {
                 let id = self.add_workspace(PathBuf::from(cwd));
@@ -80,12 +77,10 @@ impl State {
                 self.show(viewer, id);
             }
             ViewerMessage::RenameWorkspace { workspace, name } => {
-                if let Some(id) = server_id(workspace) {
-                    let _ = self.rename_workspace(id, &name);
-                }
+                let _ = self.rename_workspace(workspace, &name);
             }
             ViewerMessage::MoveWorkspace { workspace, index } => {
-                if let Some(from) = self.workspace_of(workspace) {
+                if let Some(from) = self.workspace_index(workspace) {
                     let moved = self.workspaces.remove(from);
                     let to = (index as usize).min(self.workspaces.len());
                     self.workspaces.insert(to, moved);
@@ -93,29 +88,21 @@ impl State {
                 }
             }
             ViewerMessage::ChangeDirectory { workspace, cwd } => {
-                if let Some(id) = server_id(workspace) {
-                    self.change_directory(id, PathBuf::from(cwd));
-                }
+                self.change_directory(workspace, PathBuf::from(cwd));
             }
             ViewerMessage::Sleep { workspace, asleep } => {
-                if let Some(id) = server_id(workspace) {
-                    self.set_asleep(id, asleep);
-                }
+                self.set_asleep(workspace, asleep);
             }
             ViewerMessage::CloseWorkspace { workspace } => {
-                if let Some(id) = server_id(workspace) {
-                    self.close_workspace(id);
-                }
+                self.close_workspace(workspace);
             }
             ViewerMessage::ClearAgents { workspace } => {
-                if let Some(index) = self.workspace_of(workspace) {
+                if let Some(index) = self.workspace_index(workspace) {
                     self.clear_agents(index);
                 }
             }
             ViewerMessage::GroupWorkspace { workspace, group } => {
-                if let Some(id) = server_id(workspace) {
-                    self.move_to_group(id, server_id(group));
-                }
+                self.move_to_group(workspace, (group != 0).then_some(group));
             }
             ViewerMessage::NewGroup { name } => {
                 if self.add_group(&name).is_ok() {
@@ -123,15 +110,12 @@ impl State {
                 }
             }
             ViewerMessage::RenameGroup { group, name } => {
-                if let Some(id) = server_id(group)
-                    && self.rename_group(id, &name).is_ok()
-                {
+                if self.rename_group(group, &name).is_ok() {
                     self.schedule_save();
                 }
             }
             ViewerMessage::FoldGroup { group, folded } => {
-                let id = server_id(group);
-                if let Some(group) = self.groups.iter_mut().find(|known| Some(known.id) == id)
+                if let Some(group) = self.groups.iter_mut().find(|known| known.id == group)
                     && group.folded != folded
                 {
                     group.folded = folded;
@@ -139,20 +123,14 @@ impl State {
                 }
             }
             ViewerMessage::MoveGroup { group, index } => {
-                if let Some(id) = server_id(group) {
-                    self.move_group(id, index as usize);
-                }
+                self.move_group(group, index as usize);
             }
             ViewerMessage::DeleteGroup { group } => {
-                if let Some(id) = server_id(group) {
-                    self.delete_group(id);
-                }
+                self.delete_group(group);
             }
             ViewerMessage::SleepGroup { group, asleep } => {
-                if let Some(id) = server_id(group) {
-                    for workspace in self.members(id) {
-                        self.set_asleep(workspace, asleep);
-                    }
+                for workspace in self.members(group) {
+                    self.set_asleep(workspace, asleep);
                 }
             }
             ViewerMessage::Answer { request, answer } => self.answer_consent(request, answer),
@@ -160,10 +138,8 @@ impl State {
                 follow_pointer,
                 side_buttons,
             } => {
-                let mut settings = self.settings;
-                settings.follow_pointer = follow_pointer;
-                settings.side_buttons = side_buttons;
-                self.settings = settings;
+                self.settings.follow_pointer = follow_pointer;
+                self.settings.side_buttons = side_buttons;
                 self.settings_changed();
             }
             ViewerMessage::Sidebar { open } => {
@@ -175,11 +151,6 @@ impl State {
             _ => return,
         }
         self.chrome_changed();
-    }
-
-    /// The index of the workspace the socket's `id` names.
-    fn workspace_of(&self, id: u32) -> Option<usize> {
-        self.workspace_index(server_id(id)?)
     }
 
     fn set_asleep(&mut self, id: u32, asleep: bool) {

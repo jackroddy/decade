@@ -268,9 +268,9 @@ fn tables(value: Option<&mut toml::Value>) -> impl Iterator<Item = &mut toml::Ta
 }
 
 impl File {
-    /// The saved groups, with ids from 0 in the order they are listed.
+    /// The saved groups, with ids from 1 in the order they are listed.
     pub fn groups(&self) -> Vec<Group> {
-        (self.groups.iter().zip(0..))
+        (self.groups.iter().zip(1..))
             .map(|(saved, id)| Group {
                 id,
                 name: saved.name.clone(),
