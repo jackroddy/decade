@@ -20,7 +20,7 @@
   "lease_expires": "2026-11-29T05:59:49.693304811Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T05:50:27.370230188Z",
+  "updated_at": "2026-11-29T05:50:27.384012118Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -38,6 +38,14 @@
       "at": "2026-11-29T05:50:27.370229498Z",
       "author": "Jack Roddy/efe3120d",
       "text": "31adcf6 builds the pane bar in the viewer, in `decade/src/viewer/pane_chrome.rs`.\n\n- `pane_chrome::bar` fills `PanePart::Bar`. The tags are una labels with text. They read \"pinned\", \"zoom\", \"scratch\" and \"input\". The point's note and the driven label come before them, and so does \"rec\" with the recording's time. The old icon tags for the pin and for input became words, because `Ui::label` draws in the chrome face. The buttons are `Ui::icon_button` with the old icons and a tooltip each. They send `restart` and `set_flag`.\n- `pane_chrome::placeholder` fills the content of a pane with no pane tabs. It reuses the old placeholder wording from `marks` in `decade/src/server/workspace.rs`. Its wake button sends `sleep` with `asleep` 0. Its restart button sends `restart`.\n- una shows the bar only while the pane modifier is held. The tags therefore show only while Super is down. The old tags showed all the time.\n- The pulses of a point, a recording and driven input are left out. They wait on una-45f4d9. So does the mark for a pane needing attention.",
+      "commit": "31adcf6",
+      "branch": "una"
+    },
+    {
+      "id": "c82e598a",
+      "at": "2026-11-29T05:50:27.384011388Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "`pane.close` still comes from `Ui::panes`. Leaving it out waits on una-a39472. una cannot tell the viewer whether `PanesSignal::close` came from the x or from the command. The viewer works around it in `pane_chrome::close_clicked`. It sends `close_pane` only when the build's events hold a left-button release. A click on the x comes with one. A chord runs the command on a key event. A palette row runs it in the build after the click, and that build has no events. A `TODO` marks the check for removal once una-a39472 lands.",
       "commit": "31adcf6",
       "branch": "una"
     }
