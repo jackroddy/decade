@@ -41,8 +41,6 @@ pub struct Aged<T> {
 
     /// Milliseconds on una's clock when the value arrived. An age in it
     /// counts on from here.
-    // the chrome widgets that draw ages come under decade-abadd8
-    #[allow(dead_code)]
     pub at_ms: u64,
 }
 
@@ -131,6 +129,28 @@ impl Chrome {
             .position(|&tab| tab == workspace.tab)?;
         let step = if forward { 1 } else { count - 1 };
         Some(workspace.tabs[(at + step) % count])
+    }
+
+    /// The note of the tag an agent's point puts on `pane`, when it has one.
+    pub fn point_note(&self, pane: u32) -> Option<&str> {
+        (self.points.values())
+            .map(|point| &point.value)
+            .find(|(at, note)| *at == pane && !note.is_empty())
+            .map(|(_, note)| note.as_str())
+    }
+
+    /// The milliseconds an agent has recorded `pane` for at `now_ms`, while it does.
+    pub fn recording(&self, pane: u32, now_ms: u64) -> Option<u64> {
+        let since = now_ms.saturating_sub(self.recordings.at_ms);
+        (self.recordings.value.iter())
+            .find(|recording| recording.pane == pane)
+            .map(|recording| u64::from(recording.age) + since)
+    }
+
+    /// The label of the tag on `pane` while an agent's input plays in it.
+    pub fn driven_label(&self, pane: u32) -> Option<&str> {
+        let (at, label) = &self.driven.value;
+        (*at == pane && pane != 0).then_some(label.as_str())
     }
 
     /// The most urgent state of the workspace's agents, as `agents` numbers states.

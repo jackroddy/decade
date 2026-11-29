@@ -2,6 +2,7 @@ mod clipboard;
 mod hypr;
 mod input;
 mod link;
+mod pane_chrome;
 mod panes;
 mod script;
 mod state;
@@ -377,9 +378,27 @@ impl Viewer {
         let Some(mirror) = &mut self.mirror else {
             return;
         };
-        let panes = &mut self.panes;
-        let signal = ui.panes(&mut mirror.tree, |ui, pane, part| {
-            if !matches!(part, PanePart::Content) {
+        let Mirror { tree, source, .. } = mirror;
+        let zoomed = tree.zoom;
+        let (panes, chrome) = (&mut self.panes, &self.chrome);
+        let mut sent = Vec::new();
+        let signal = ui.panes(tree, |ui, pane, part| {
+            let Some(shown) = source
+                .panes
+                .iter()
+                .find(|shown| shown.id as usize == pane.id)
+            else {
+                return;
+            };
+            if part == PanePart::Bar {
+                let zoomed = zoomed == Some(pane.id);
+                sent.extend(pane_chrome::bar(ui, shown, zoomed, chrome));
+                return;
+            }
+            if shown.labels.is_empty()
+                && let Some(workspace) = chrome.workspace()
+            {
+                sent.extend(pane_chrome::placeholder(ui, shown, workspace));
                 return;
             }
             let Some(view) = panes.get_mut(&(pane.id as u32)) else {
@@ -403,9 +422,13 @@ impl Viewer {
                 focused: shown.signal.focused,
             });
         });
-        if let Some(pane) = signal.close {
-            let pane = pane as u32;
-            self.link.send(ViewerMessage::ClosePane { pane });
+        if let Some(pane) = signal.close
+            && pane_chrome::close_clicked(ui.events())
+        {
+            sent.push(ViewerMessage::ClosePane { pane: pane as u32 });
+        }
+        for message in sent {
+            self.link.send(message);
         }
     }
 
