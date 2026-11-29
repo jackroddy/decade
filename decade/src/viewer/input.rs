@@ -44,10 +44,13 @@ pub enum Action {
     /// group's name for 0.
     EditGroup(u32),
     Settings,
+
+    /// Opens the workspace picker, or closes it.
+    Picker,
 }
 
 /// decade's commands, with the chord each has unless una's settings give it another.
-const COMMANDS: [(&str, &str, &str, Action); 26] = [
+const COMMANDS: [(&str, &str, &str, Action); 27] = [
     (
         "decade.focus_left",
         "Focus the pane to the left",
@@ -174,6 +177,12 @@ const COMMANDS: [(&str, &str, &str, Action); 26] = [
         "Show or hide the sidebar",
         "super+b",
         Action::Sidebar,
+    ),
+    (
+        "decade.picker",
+        "Show the workspace picker",
+        "super+tab",
+        Action::Picker,
     ),
     (
         "decade.next_needing",

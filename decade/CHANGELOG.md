@@ -208,8 +208,7 @@ command line and what the tool writes.
   shows each pane's buffer on a una pane, one texel to a pixel when the
   sizes match. una draws the pane outlines and the strips of pane tabs.
   The viewer runs decade's Super chords itself and sends the server the
-  changes they make. Holding Super while dragging moves a pane. The
-  viewer draws no workspace picker yet.
+  changes they make. Holding Super while dragging moves a pane.
 - The consent dialogs are una's dialog. The y, a and n keys no longer
   answer them. Up, Down and Tab pick an answer, Enter gives it and
   Escape denies.
@@ -221,6 +220,12 @@ command line and what the tool writes.
   toggle for focus follows pointer and one for the side mouse buttons.
   The settings file is at version 2 and holds only those two. decade
   reads a version 1 file and keeps those two settings from it.
+- A tile in the workspace picker shows its workspace's split as boxes,
+  each with its pane's name, and no longer shows the programs' windows
+  scaled down. A click selects a tile and a double click shows its
+  workspace. Shift with an arrow key moves the selected workspace in
+  the order. A right click on a tile opens the workspace's menu, whose
+  Close… takes the place of the x on the tile.
 - Workspaces and groups are numbered from 1. `decade list` shows the
   new numbers, and so do the app ids decade gives its terminals.
 - A screenshot, and each frame of a recording, is the pane's client

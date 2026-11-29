@@ -8,6 +8,7 @@ mod link;
 mod palette;
 mod pane_chrome;
 mod panes;
+mod picker;
 mod popups;
 mod script;
 mod sidebar;
@@ -28,6 +29,7 @@ use input::{Action, Context, Input};
 use link::{Inbox, Link};
 use palette::Palette;
 use panes::{Buffer, Mirror, PaneView, Place};
+use picker::Picker;
 use popups::Popups;
 use sidebar::Sidebar;
 use state::Chrome;
@@ -62,6 +64,7 @@ pub fn run(class: &str, script: Option<&str>) {
         sidebar: Sidebar::default(),
         palette: Palette::new(),
         popups: Popups::default(),
+        picker: Picker::default(),
         clipboard: Bridge::default(),
         started: false,
         exit: None,
@@ -106,6 +109,7 @@ struct Viewer {
     sidebar: Sidebar,
     palette: Palette,
     popups: Popups,
+    picker: Picker,
     clipboard: Bridge,
 
     /// Whether the first frame has run.
@@ -164,6 +168,9 @@ impl Viewer {
             self.act(ui, action);
         }
         if self.welcomed {
+            for action in self.picker.build(ui, &self.chrome, &self.link) {
+                self.act(ui, action);
+            }
             let zoomed = (self.mirror.as_ref())
                 .and_then(|mirror| mirror.tree.zoom)
                 .map(|pane| pane as u32);
@@ -425,6 +432,10 @@ impl Viewer {
             }
             Action::EditGroup(group) => {
                 self.sidebar.edit_group(group, &self.chrome);
+                return;
+            }
+            Action::Picker => {
+                self.picker.toggle(&self.chrome);
                 return;
             }
             Action::Settings => {
