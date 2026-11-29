@@ -17,11 +17,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:21.738528647Z",
-  "updated_at": "2026-11-29T04:17:35.30682426Z",
+  "updated_at": "2026-11-29T06:31:46.997919002Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "6d3847c8",
+      "at": "2026-11-29T06:31:46.997918502Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Still open after 950f2fa. Its last child, decade-52123d, waits on una-45f4d9 and una-a39472.",
+      "commit": "950f2fa",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
