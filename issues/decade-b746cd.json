@@ -18,11 +18,20 @@
   "lease_expires": "2026-11-29T06:32:09.026798782Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:52:02.871699675Z",
-  "updated_at": "2026-11-29T06:17:09.026798782Z",
+  "updated_at": "2026-11-29T06:19:45.114752239Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "2ea90d94",
+      "at": "2026-11-29T06:19:45.114751419Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "1593160 builds the picker in `decade/src/viewer/picker.rs`.\n\n- The picker is a full-window box on `Layer::Popup`, filled with the palette's `dark_background`. It sits on the popup layer so that a tile's right click menu, also on that layer and built after it, shows over it.\n- The grid keeps the old shape. It is `ceil(sqrt(count))` columns wide, with the new-workspace tile last.\n- A tile's split comes from the nodes of the workspace's shown tab in the `tab` state. A split's two children get `Length::Fill` weights in thousandths of its ratio. The focused pane's name is bold. A sleeping workspace's tile reads \"asleep\" in place of its split.\n- Keys. The issue asks for keyboard reordering without naming keys. Shift with an arrow key moves the selected workspace and sends `move_workspace`. Tab no longer steps through the tiles, since una's route uses Tab to move focus.\n- Pointer. The issue says a click moves the selection and Enter switches. A double click switches, so the pointer can switch on its own. A drag of a tile onto another tile sends `move_workspace` with that tile's index. A drop on the new-workspace tile moves the workspace last.\n- The old x on a tile, with its second press to confirm, is gone. The workspace's right click menu, opened from its tile, has Close… with una's confirm text.\n- Super+Tab is `decade.picker` in `COMMANDS` in `input.rs`. A second Super+Tab closes the picker.\n\nChecks. Tests in `picker.rs` drive `Ui::frame`. They check that the split's pane names sit side by side, the arrow keys with and without Shift, Enter on the last tile, and a click, a drag and a double click. A headless run split the pane and opened the picker with a scripted `key super+tab`. The capture showed the workspace tile with terminal and terminal2 side by side and the new-workspace tile. Right from `send_key_state` moved the selection border to the new-workspace tile, and Escape closed the picker.",
+      "commit": "1593160",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
