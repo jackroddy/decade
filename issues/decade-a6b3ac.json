@@ -17,11 +17,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:43.015921996Z",
-  "updated_at": "2026-11-29T04:17:17.402675686Z",
+  "updated_at": "2026-11-29T05:15:01.073356586Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "38a46036",
+      "at": "2026-11-29T05:15:01.073355846Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The server no longer arms the consent dialog. Before f85ebe9 it ignored keys and clicks for the dialog's first 500 ms (`ARMED_AFTER` in `screenshot.rs`), so a key typed as the dialog appeared did not answer it. The server now takes the first `answer` it gets. The una dialog should keep the 500 ms arming itself.",
+      "commit": "f85ebe9",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
