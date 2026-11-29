@@ -4,16 +4,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use decade_ui::CellRect;
-
-use crate::chrome::frame::Group;
 use crate::files;
 use crate::server::channel::Router;
+use crate::server::compositor::Group;
+use crate::server::layout::{Axis, CellRect, Node};
 use crate::server::proc;
 use crate::server::scratch::descends_from;
 use crate::server::workspace::{Layout, Pane, Tab, Workspace};
 use decade_channel::Restore;
-use decade_ui::{Axis, Node};
 
 const VERSION: u32 = 9;
 
@@ -493,7 +491,6 @@ impl Saved {
         }
         if self.sleeping {
             restored.asleep = Some(tabs);
-            restored.mark_panes();
             return Ok((restored, Vec::new()));
         }
         Ok((restored, tabs))

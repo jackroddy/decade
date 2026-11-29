@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use decade_ui::{Axis, Node};
-
+use crate::server::layout::{Axis, Node};
 use crate::wire::{self, Layout, ViewerMessage};
 
 use super::State;
@@ -190,7 +189,6 @@ impl State {
                 } else {
                     info.input = on;
                 }
-                self.workspaces[workspace].mark_panes();
                 self.schedule_save();
             }
             _ => {}

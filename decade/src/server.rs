@@ -4,6 +4,7 @@ mod children;
 mod clients;
 pub(super) mod compositor;
 mod drive;
+mod layout;
 mod mcp;
 mod proc;
 mod save;

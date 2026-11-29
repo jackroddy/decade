@@ -320,7 +320,6 @@ dependencies = [
  "axum",
  "calloop",
  "decade-channel",
- "decade-ui",
  "rmcp",
  "rustix 0.38.44",
  "serde",
@@ -337,15 +336,6 @@ version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "decade-ui"
-version = "0.1.0"
-dependencies = [
- "fontdb",
- "swash",
- "toml",
 ]
 
 [[package]]

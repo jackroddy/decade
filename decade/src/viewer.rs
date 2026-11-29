@@ -1,4 +1,5 @@
 mod agents;
+mod apps;
 mod clipboard;
 #[cfg(test)]
 mod frames;

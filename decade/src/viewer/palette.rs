@@ -2,12 +2,11 @@ use std::path::{Path, PathBuf};
 
 use una::Ui;
 
+use super::apps::{self, App};
 use super::input::Action;
 use super::link::Link;
 use super::popups::Renamed;
 use super::state::Chrome;
-use crate::chrome::apps;
-use crate::chrome::menu::App;
 use crate::wire::ViewerMessage;
 
 const LAUNCH: &str = "Launch";

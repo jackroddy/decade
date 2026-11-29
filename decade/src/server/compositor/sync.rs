@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use decade_channel::{AgentState, SubagentState};
-use decade_ui::Node;
 
 use crate::server::agents::Agent;
+use crate::server::layout::{Axis, Node};
 use crate::server::workspace::{self, Tab, Workspace};
 use crate::wire::{self, ServerMessage};
 
@@ -287,8 +287,8 @@ fn preorder(node: &Node, id: &impl Fn(usize) -> u32, nodes: &mut Vec<wire::Node>
             second,
         } => {
             let axis = match axis {
-                decade_ui::Axis::Horizontal => wire::Axis::Horizontal,
-                decade_ui::Axis::Vertical => wire::Axis::Vertical,
+                Axis::Horizontal => wire::Axis::Horizontal,
+                Axis::Vertical => wire::Axis::Vertical,
             };
             nodes.push(wire::Node::Split {
                 axis,

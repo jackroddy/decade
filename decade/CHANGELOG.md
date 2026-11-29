@@ -312,6 +312,9 @@ command line and what the tool writes.
 ### Removed
 
 - `decade script FILE`. `decade --script FILE` takes its place.
+- The `decade-ui` crate, which drew decade's chrome. The viewer builds
+  the chrome from una's widgets, and una sets its colours. The server
+  no longer reads the Omarchy theme.
 - The settings for the font size, the palette's font size, the Ctrl
   bar delay and the three drag settings. una.toml sets the font sizes
   for every una app.

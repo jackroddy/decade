@@ -1,8 +1,3 @@
-// the una viewer rebuilds the chrome from this module's data and
-// wording (decade-abadd8), and decade-cc6d64 deletes it after
-#[allow(dead_code)]
-#[cfg(target_os = "linux")]
-mod chrome;
 #[cfg(target_os = "linux")]
 mod control;
 #[cfg(target_os = "linux")]
@@ -38,10 +33,7 @@ const USAGE: &str = "usage: decade [--class <app id>] [--script FILE]
 fn main() {
     let mut args = std::env::args().skip(1);
     match (args.next().as_deref(), args.next(), args.next()) {
-        (Some("server"), None, _) => {
-            set_palette();
-            server::compositor::run();
-        }
+        (Some("server"), None, _) => server::compositor::run(),
         (Some("start"), None, _) => start(),
         (Some("stop"), None, _) => stop(),
         (Some("restart"), None, _) => {
@@ -84,16 +76,6 @@ fn viewer(args: Vec<String>) {
         }
     }
     viewer::run(&class, script.as_deref());
-}
-
-#[cfg(target_os = "linux")]
-fn set_palette() {
-    let path = files::xdg_home("XDG_STATE_HOME", ".local/state")
-        .map(|state| state.join("omarchy/current/theme/colors.toml"));
-    let text = path
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .unwrap_or_default();
-    decade_ui::palette::set(decade_ui::palette::Palette::from_theme(&text));
 }
 
 #[cfg(target_os = "linux")]

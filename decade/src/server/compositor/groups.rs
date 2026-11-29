@@ -1,7 +1,16 @@
-use crate::chrome::frame::Group;
 use crate::server::workspace;
 
 use super::State;
+
+/// A named set of workspaces, which only the sidebar shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    pub id: u32,
+    pub name: String,
+
+    /// Whether the open sidebar shows only the group's header.
+    pub folded: bool,
+}
 
 impl State {
     /// Add a group named `name` below the others.

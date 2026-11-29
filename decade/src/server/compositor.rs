@@ -1,5 +1,6 @@
 mod channels;
 mod commands;
+mod consent;
 mod driving;
 mod groups;
 mod input;
@@ -73,14 +74,12 @@ use smithay::{
     delegate_xdg_shell,
 };
 
-use decade_ui::CellRect;
-
-use crate::chrome::frame::Group;
 use crate::control::{self, viewer_socket_path};
 use crate::files;
 use crate::gpu::Gpu;
 use crate::server::children::{Children, restore_dir};
 use crate::server::clients::{self, Client as PaneClient};
+use crate::server::layout::CellRect;
 use crate::server::mcp;
 use crate::server::proc;
 use crate::server::save::{self, TerminalTab};
@@ -89,6 +88,7 @@ use crate::server::workspace::{self, Layout, Pane, Workspace};
 use crate::wire::OUTBOX_RETRY;
 use decade_channel::Restore;
 
+pub use groups::Group;
 use input::Repeat;
 use selection::Offered;
 use viewers::{Cells, Viewer};
@@ -834,7 +834,6 @@ impl State {
         let Some(tabs) = self.workspaces[index].asleep.take() else {
             return;
         };
-        self.workspaces[index].mark_panes();
         self.start_workspace(index, tabs);
         self.relayout_workspace(index);
         self.schedule_save();
@@ -1311,7 +1310,6 @@ impl State {
         } else if let Some(app_id) = app_id {
             entry.pin(id, app_id);
         }
-        self.workspaces[workspace].mark_panes();
         self.chrome_changed();
         self.schedule_save();
     }

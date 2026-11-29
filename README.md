@@ -4,7 +4,7 @@
 
 ## about
 
-This is a cargo workspace for decade, decade-channel and decade-ui.
+This is a cargo workspace for decade and decade-channel.
 
 ## license
 

@@ -9,10 +9,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer, Physical, Rectangle, Size};
 
 use decade_channel::{Captured, Error, Reply};
-use decade_ui::overlay::Dialog;
 use serde_json::Value;
 
-use crate::chrome::prompt::{self, Answer};
 use crate::png;
 use crate::server::mcp;
 use crate::wire;
@@ -20,6 +18,7 @@ use crate::wire;
 use super::record;
 use crate::server::workspace::PaneInfo;
 
+use super::consent::{self, Wording};
 use super::driving::Played;
 use super::record::{Plan, Requester};
 use super::resizing::Resize;
@@ -259,7 +258,7 @@ impl State {
 
     /// Answer the screenshot the dialog asks about with the person's
     /// `answer`, or refuse it for `None`, when its time ran out.
-    pub(super) fn answer_screenshot(&mut self, answer: Option<Answer>) {
+    pub(super) fn answer_screenshot(&mut self, answer: Option<wire::Answer>) {
         let Some(asking) = self.close_dialog() else {
             return;
         };
@@ -268,11 +267,11 @@ impl State {
         let refusal = match (workspace, answer) {
             (None, _) => format!("workspace {} is closed", asking.workspace),
             (Some(_), None) => asking.asker.refusal(pane, Some(ASK_FOR)),
-            (Some(_), Some(Answer::Deny)) => asking.asker.refusal(pane, None),
+            (Some(_), Some(wire::Answer::Deny)) => asking.asker.refusal(pane, None),
             (Some(workspace), Some(answer)) => {
                 match (answer, &asking.asker) {
-                    (Answer::Always, Asker::Input(_)) => self.accept_input(workspace, pane),
-                    (Answer::Always, _) => self.accept_captures(workspace, pane),
+                    (wire::Answer::Accept, Asker::Input(_)) => self.accept_input(workspace, pane),
+                    (wire::Answer::Accept, _) => self.accept_captures(workspace, pane),
                     _ => {}
                 }
                 self.allowed(workspace, asking.pane, asking.asker);
@@ -399,7 +398,6 @@ impl State {
         {
             info.captures = true;
         }
-        shown.mark_panes();
     }
 
     /// The name decade gives the agent in workspace `workspace` that runs
@@ -417,14 +415,13 @@ impl State {
         {
             info.input = true;
         }
-        shown.mark_panes();
     }
 
     /// The request waiting for the person's answer, as `consent` carries
     /// it, with the id of its workspace and the name of its pane.
     pub(super) fn consent(&self) -> Option<(u32, &str, wire::Consent)> {
         let asking = self.asking.as_ref()?;
-        let dialog = self.dialog(asking);
+        let wording = self.wording(asking);
         let kind = match asking.asker {
             Asker::Mcp(_) => 1,
             Asker::Save { .. } => 2,
@@ -436,9 +433,9 @@ impl State {
             request: asking.request,
             kind,
             pane: 0,
-            question: dialog.question,
-            detail: dialog.detail,
-            path: dialog.path.unwrap_or_default(),
+            question: wording.question,
+            detail: wording.detail,
+            path: wording.path,
         };
         Some((asking.workspace, &asking.pane, consent))
     }
@@ -449,30 +446,25 @@ impl State {
         if (self.asking.as_ref()).is_none_or(|asking| asking.request != request) {
             return;
         }
-        let answer = match answer {
-            wire::Answer::Once => Answer::Once,
-            wire::Answer::Accept => Answer::Always,
-            wire::Answer::Deny => Answer::Deny,
-        };
         self.answer_screenshot(Some(answer));
     }
 
-    /// The question, detail and choices of the dialog for `asking`.
-    fn dialog(&self, asking: &Asking) -> Dialog<'static, Answer> {
+    /// The words of the question for `asking`.
+    fn wording(&self, asking: &Asking) -> Wording {
         let workspace = (self.workspace_index(asking.workspace))
             .map(|index| self.workspaces[index].name.clone())
             .unwrap_or_default();
         match &asking.asker {
-            Asker::Mcp(_) => prompt::dialog(&asking.agent, &workspace, &asking.pane),
-            Asker::Save { file, .. } => prompt::save_dialog(&asking.agent, &asking.pane, file),
-            Asker::Record { plan, .. } => prompt::record_dialog(
+            Asker::Mcp(_) => consent::screenshot(&asking.agent, &workspace, &asking.pane),
+            Asker::Save { file, .. } => consent::save(&asking.agent, &asking.pane, file),
+            Asker::Record { plan, .. } => consent::record(
                 &asking.agent,
                 &asking.pane,
                 plan.duration.map(record::span).as_deref(),
                 &record::span(record::limit(plan.format)),
                 &plan.file.display().to_string(),
             ),
-            Asker::Input(played) => prompt::input_dialog(
+            Asker::Input(played) => consent::input(
                 &asking.agent,
                 &asking.pane,
                 played.script.steps.len(),
@@ -481,7 +473,7 @@ impl State {
                     .as_deref(),
             ),
             Asker::Resize(resize) => {
-                prompt::resize_dialog(&asking.agent, &asking.pane, resize.from, resize.size)
+                consent::resize(&asking.agent, &asking.pane, resize.from, resize.size)
             }
         }
     }

@@ -7,46 +7,24 @@ use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use decade_ui::{Button, CellRect, ContentId, Marks, Placeholder, Tag};
-
 use crate::server::channel::{Out, PaneNames, Router};
 use crate::server::clients::Client;
+use crate::server::layout::{self, CellRect, ContentId};
 use crate::server::save::TerminalTab;
 use crate::server::scratch::Scratch;
 use decade_channel::Restore;
 use serde_json::Value;
 
-const PIN_ICON: char = '\u{f0403}';
-const UNPINNED_ICON: char = '\u{f0931}';
 const NO_SCRATCH: &str =
     "this workspace has no scratch pane; the person marks one from the Ctrl bar";
 
-const SCRATCH_ICON: char = '\u{f0093}';
-const UNSCRATCHED_ICON: char = '\u{f0096}';
-const CAPTURES_ICON: char = '\u{f0100}';
-const NO_CAPTURES_ICON: char = '\u{f05df}';
-const INPUT_ICON: char = '\u{f037d}';
-const NO_INPUT_ICON: char = '\u{f037e}';
-
-pub type Layout = decade_ui::Layout<PaneAction>;
-pub type Pane = decade_ui::Pane<PaneAction>;
+pub use layout::{Layout, Pane};
 
 /// A new id for a tab or a pane on the viewer socket. Ids start at 1 and
 /// are never given out twice.
 pub fn next_id() -> u32 {
     static NEXT: AtomicU32 = AtomicU32::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
-}
-
-/// What a button decade puts on a pane runs.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PaneAction {
-    Captures,
-    Input,
-    Scratch,
-    Pin,
-    Restart,
-    Wake,
 }
 
 pub struct Workspace {
@@ -234,7 +212,7 @@ impl Tab {
         let Some(pane) = self.layout.pane_mut(id) else {
             return;
         };
-        let tab = decade_ui::Tab {
+        let tab = layout::Tab {
             content,
             label: String::new(),
         };
@@ -349,84 +327,6 @@ impl Tab {
             let client = &self.clients[&tab.content];
             tab.label = tab_label(info, client, index).unwrap_or_else(|| (index + 1).to_string());
         }
-    }
-
-    /// Set the marks of every pane from what decade keeps about it, with
-    /// the panes named in `scratch` as scratch panes, in a workspace that
-    /// is `asleep` or awake.
-    pub fn mark_panes(&mut self, scratch: &[&str], asleep: bool) {
-        for pane in &mut self.layout.panes {
-            let scratched = scratch.contains(&pane.name.as_str());
-            pane.marks = marks(&self.info[&pane.id], scratched, asleep);
-        }
-    }
-}
-
-/// The buttons, tags and placeholder of a pane with `info`.
-fn marks(info: &PaneInfo, scratched: bool, asleep: bool) -> Marks<PaneAction> {
-    let button = |on: bool, icons: (char, char), action| Button {
-        icon: if on { icons.0 } else { icons.1 },
-        on,
-        action,
-    };
-    let input = button(info.input, (INPUT_ICON, NO_INPUT_ICON), PaneAction::Input);
-    let buttons = [
-        Some(button(
-            info.captures,
-            (CAPTURES_ICON, NO_CAPTURES_ICON),
-            PaneAction::Captures,
-        )),
-        scratched.then_some(input),
-        Some(button(
-            scratched,
-            (SCRATCH_ICON, UNSCRATCHED_ICON),
-            PaneAction::Scratch,
-        )),
-        Some(button(
-            info.pinned,
-            (PIN_ICON, UNPINNED_ICON),
-            PaneAction::Pin,
-        )),
-    ];
-    let tags = [
-        info.pinned.then_some(Tag::Icon(PIN_ICON)),
-        Some(Tag::Zoom),
-        scratched.then(|| Tag::Text("scratch".to_string())),
-        (info.input && scratched).then_some(Tag::Icon(INPUT_ICON)),
-    ];
-
-    // `Tab::restartable` without its check for no tabs, since
-    // the layout draws a placeholder only on a pane with none
-    let placeholder = if asleep {
-        Placeholder {
-            lines: vec!["asleep".to_string()],
-            button: Some(("wake".to_string(), PaneAction::Wake)),
-        }
-    } else if info.cwd.is_some() && info.pinned {
-        Placeholder {
-            lines: vec!["shell exited".to_string()],
-            button: Some(("restart".to_string(), PaneAction::Restart)),
-        }
-    } else if scratched {
-        Placeholder {
-            lines: vec!["scratch".to_string(), "agents show things here".to_string()],
-            button: None,
-        }
-    } else {
-        let line = match &info.app_id {
-            Some(app_id) if info.pinned => format!("waiting for {app_id}"),
-            _ => "no client".to_string(),
-        };
-        Placeholder {
-            lines: vec![line],
-            button: None,
-        }
-    };
-    Marks {
-        buttons: buttons.into_iter().flatten().collect(),
-        left_tag: info.captures.then_some(CAPTURES_ICON),
-        tags: tags.into_iter().flatten().collect(),
-        placeholder,
     }
 }
 
@@ -551,7 +451,7 @@ impl Workspace {
         tabs: Vec<Tab>,
         active_tab: usize,
     ) -> Workspace {
-        let mut workspace = Workspace {
+        Workspace {
             id,
             name,
             cwd,
@@ -566,9 +466,7 @@ impl Workspace {
             group: None,
             asleep: None,
             next_content: 0,
-        };
-        workspace.mark_panes();
-        workspace
+        }
     }
 
     /// Read the branch again if it was last read `BRANCH_EVERY` or more
@@ -631,7 +529,6 @@ impl Workspace {
         let content = ContentId(self.next_content);
         self.next_content += 1;
         self.tabs[tab].add_client(id, content, client);
-        self.mark_panes();
     }
 
     /// Answer one line from socket client `id`.
@@ -743,7 +640,6 @@ impl Workspace {
         let entry = &mut self.tabs[tab];
         let id = entry.add_pane(at, name);
         entry.info_mut(id).cwd = cwd;
-        self.mark_panes();
         id
     }
 
@@ -754,7 +650,6 @@ impl Workspace {
         let mut tab = Tab::new(Layout::new(area, name.clone()));
         tab.info_mut(0).cwd = Some(self.cwd.clone());
         self.tabs.push(tab);
-        self.mark_panes();
         (self.tabs.len() - 1, name)
     }
 
@@ -786,7 +681,6 @@ impl Workspace {
         {
             point.pane = name.to_string();
         }
-        self.mark_panes();
         Ok(())
     }
 
@@ -834,7 +728,6 @@ impl Workspace {
         self.router.release(name);
         self.scratch.retain(|scratch| scratch.pane != name);
         self.end_point_at(name);
-        self.mark_panes();
     }
 
     /// Point at pane `pane` from `now`, in place of any earlier point.
@@ -897,17 +790,6 @@ impl Workspace {
         self.scratch.iter().any(|scratch| scratch.pane == pane.name)
     }
 
-    /// Set the marks of every pane in every tab from what decade keeps
-    /// about it.
-    pub fn mark_panes(&mut self) {
-        let scratch: Vec<&str> = (self.scratch.iter())
-            .map(|scratch| scratch.pane.as_str())
-            .collect();
-        for tab in &mut self.tabs {
-            tab.mark_panes(&scratch, self.asleep.is_some());
-        }
-    }
-
     /// Put the workspace to sleep as `restored`, the same workspace rebuilt
     /// from its saved record: take its tabs and scratch panes, drop its
     /// agents and point, and keep `tabs` to start on wake.
@@ -918,7 +800,6 @@ impl Workspace {
         self.router = Router::default();
         self.point = None;
         self.asleep = Some(tabs);
-        self.mark_panes();
     }
 
     /// The names of the scratch panes, in the order they were marked.
@@ -966,15 +847,14 @@ impl Workspace {
             }
             None => self.scratch.push(Scratch::new(name.to_string())),
         }
-        self.mark_panes();
     }
 }
 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::server::layout::{Axis, Node};
     use decade_channel::AgentState;
-    use decade_ui::{BarButton, Chrome, Shape};
 
     pub const AREA: CellRect = CellRect {
         column: 0,
@@ -1453,77 +1333,6 @@ pub(super) mod tests {
         tab.add_pane(focused, name.to_string())
     }
 
-    fn drawn_texts(tab: &mut Tab) -> Vec<String> {
-        tab.mark_panes(&[], false);
-        layout_texts(&tab.layout)
-    }
-
-    /// The text of every shape the layout draws, trimmed.
-    fn layout_texts(layout: &Layout) -> Vec<String> {
-        let font = decade_ui::Font::load(14.0);
-        let mut scene = decade_ui::Scene::new(&font);
-        layout.draw(&mut scene, Chrome::default());
-        (scene.shapes.iter())
-            .filter_map(|shape| match shape {
-                Shape::Text { text, .. } => Some(text.trim().to_string()),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The text of each tag on pane `id`'s outline, left to right.
-    fn tags(layout: &Layout, id: usize) -> Vec<String> {
-        let font = decade_ui::Font::load(14.0);
-        let mut scene = decade_ui::Scene::new(&font);
-        layout.draw(&mut scene, Chrome::default());
-        let (cell_width, cell_height) = scene.cell();
-        let rect = layout.pane(id).unwrap().rect;
-        let (left, top) = scene.px(rect.column, rect.row);
-        let right = left + rect.columns as i32 * cell_width;
-        let mut tags: Vec<(i32, String)> = (scene.shapes.iter())
-            .filter_map(|shape| match shape {
-                Shape::Text { at, text, .. }
-                    if at.y < top + cell_height / 2 && (left..right).contains(&at.x) =>
-                {
-                    Some((at.x, text.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        tags.sort_by_key(|&(x, _)| x);
-        tags.into_iter().map(|(_, text)| text).collect()
-    }
-
-    /// The icon and colour of each of decade's buttons on pane `id`'s bar,
-    /// left to right.
-    fn bar_icons(layout: &Layout, id: usize) -> Vec<(char, decade_ui::palette::Rgba)> {
-        let font = decade_ui::Font::load(14.0);
-        let mut scene = decade_ui::Scene::new(&font);
-        let chrome = Chrome {
-            bar: true,
-            ..Chrome::default()
-        };
-        layout.draw_bars(&mut scene, chrome);
-        let row = scene.px(0, layout.pane(id).unwrap().rect.inner().row).1;
-        let rect = layout.pane(id).unwrap().rect;
-        let (left, _) = scene.px(rect.column, rect.row);
-        let right = left + scene.px(rect.columns, 0).0;
-        let icons: Vec<_> = (scene.shapes.iter())
-            .filter_map(|shape| match shape {
-                Shape::Text {
-                    at,
-                    text,
-                    face: decade_ui::Face::Icon,
-                    color,
-                } if at.y == row && (left..right).contains(&at.x) => {
-                    Some((text.chars().next().unwrap(), *color))
-                }
-                _ => None,
-            })
-            .collect();
-        icons[..icons.len() - 2].to_vec()
-    }
-
     #[test]
     fn a_terminal_started_under_a_former_name_lands_in_the_renamed_pane() {
         let mut tab = three_anchors();
@@ -1568,208 +1377,46 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn an_unpinned_pane_no_longer_waits_for_its_window() {
-        let mut tab = three_anchors();
-        tab.unpin(0);
-        let texts = drawn_texts(&mut tab);
-        assert!(!texts.iter().any(|text| text == "waiting for decade.chat"));
-        assert!(texts.iter().any(|text| text == "waiting for decade.code"));
-    }
-
-    #[test]
     fn a_swapped_pane_keeps_its_pin_and_app_id() {
         let mut tab = three_anchors();
-        tab.layout.apply_drop(0, decade_ui::Drop::Swap(2));
+        tab.layout.set_root(Node::Split {
+            axis: Axis::Horizontal,
+            ratio: 0.5,
+            first: Box::new(Node::Leaf(2)),
+            second: Box::new(Node::Split {
+                axis: Axis::Vertical,
+                ratio: 0.5,
+                first: Box::new(Node::Leaf(1)),
+                second: Box::new(Node::Leaf(0)),
+            }),
+        });
         let code = tab.info(2);
         assert!(code.pinned);
         assert_eq!(code.app_id.as_deref(), Some("decade.code"));
     }
 
     #[test]
-    fn a_pinned_terminal_whose_shell_exited_shows_a_restart_button() {
+    fn a_pinned_terminal_whose_shell_exited_is_restartable() {
         let mut tab = Tab::new(Layout::new(AREA, "terminal".to_string()));
         tab.info_mut(0).cwd = Some(PathBuf::from("/home/jack"));
         tab.pin(0, "decade.w0.terminal".to_string());
         assert!(tab.restartable(0));
-        let texts = drawn_texts(&mut tab);
-        assert!(texts.iter().any(|text| text == "shell exited"));
-        assert!(texts.iter().any(|text| text == "restart"));
     }
 
     #[test]
-    fn a_pinned_gui_pane_without_its_window_waits_and_offers_no_restart() {
+    fn a_pinned_gui_pane_without_its_window_is_not_restartable() {
         let mut tab = Tab::new(Layout::new(AREA, "terminal".to_string()));
         tab.pin(0, "org.gnome.Nautilus".to_string());
         assert!(!tab.restartable(0));
-        let texts = drawn_texts(&mut tab);
-        assert!(
-            texts
-                .iter()
-                .any(|text| text == "waiting for org.gnome.Nautilus")
-        );
-        assert!(!texts.iter().any(|text| text == "restart"));
     }
 
     #[test]
-    fn a_click_anywhere_on_a_restartable_pane_restarts_it_and_not_once_it_has_a_tab() {
+    fn unmarking_a_scratch_pane_turns_its_accept_input_off() {
         let mut workspace = at_home();
-        workspace.tab_mut().pin(0, "decade.w0.terminal".to_string());
-        workspace.mark_panes();
-        assert_eq!(
-            workspace.layout().placeholder_action(0),
-            Some(PaneAction::Restart)
-        );
-        workspace.tab_mut().unpin(0);
-        workspace.mark_panes();
-        assert_eq!(workspace.layout().placeholder_action(0), None);
-    }
-
-    #[test]
-    fn every_empty_pane_of_a_sleeping_workspace_says_asleep_with_a_wake_button() {
-        let mut workspace = at_home();
-        let tab = workspace.tab_mut();
-        tab.pin(0, "decade.w0.terminal".to_string());
-        let files = add_transient(tab, "files");
-        tab.info_mut(files).app_id = Some("org.gnome.Nautilus".to_string());
-        add_transient(tab, "notes");
-        workspace.toggle_scratch("notes");
-        workspace.asleep = Some(Vec::new());
-        workspace.mark_panes();
-        let texts = layout_texts(workspace.layout());
-        assert_eq!(texts.iter().filter(|text| *text == "asleep").count(), 3);
-        assert_eq!(texts.iter().filter(|text| *text == "wake").count(), 3);
-        for gone in [
-            "shell exited",
-            "restart",
-            "no client",
-            "agents show things here",
-        ] {
-            assert!(!texts.iter().any(|text| text == gone), "{gone}");
-        }
-        for id in 0..3 {
-            assert_eq!(
-                workspace.layout().placeholder_action(id),
-                Some(PaneAction::Wake)
-            );
-        }
-    }
-
-    #[test]
-    fn an_empty_scratch_pane_says_it_is_the_scratch_pane() {
-        let mut workspace = Workspace::new(0, PathBuf::from("/"), AREA);
         workspace.toggle_scratch("terminal");
-        let texts = layout_texts(workspace.layout());
-        assert!(texts.iter().any(|text| text == "scratch"));
-        assert!(texts.iter().any(|text| text == "agents show things here"));
-        assert!(!texts.iter().any(|text| text == "no client"));
-    }
-
-    #[test]
-    fn a_pinned_zoomed_scratch_pane_has_its_pin_in_the_corner_then_zoom_then_scratch() {
-        let mut workspace = at_home();
-        workspace.tab_mut().pin(0, "decade.w0.terminal".to_string());
-        workspace.layout_mut().toggle_zoom(0);
-        workspace.toggle_scratch("terminal");
-        assert_eq!(
-            tags(workspace.layout(), 0),
-            ["scratch", "zoom", &PIN_ICON.to_string()]
-        );
-        workspace.tab_mut().unpin(0);
-        workspace.toggle_scratch("terminal");
-        assert_eq!(tags(workspace.layout(), 0), ["zoom"]);
-    }
-
-    #[test]
-    fn a_pane_accepting_captures_has_the_camera_tag_at_the_left() {
-        let mut workspace = at_home();
-        workspace.tab_mut().info_mut(0).captures = true;
-        workspace.mark_panes();
-        assert_eq!(tags(workspace.layout(), 0), [CAPTURES_ICON.to_string()]);
-    }
-
-    #[test]
-    fn the_bar_has_captures_scratch_and_pin_buttons_bright_when_on_or_focused() {
-        let mut workspace = at_home();
-        workspace.add_pane(0, 0, "code", None);
-        workspace.layout_mut().focused = 1;
-        let muted = decade_ui::palette::get().muted;
-        let bright = decade_ui::palette::get().foreground;
-        assert_eq!(
-            bar_icons(workspace.layout(), 0),
-            [
-                (NO_CAPTURES_ICON, muted),
-                (UNSCRATCHED_ICON, muted),
-                (UNPINNED_ICON, muted),
-            ]
-        );
-        assert_eq!(
-            bar_icons(workspace.layout(), 1),
-            [
-                (NO_CAPTURES_ICON, bright),
-                (UNSCRATCHED_ICON, bright),
-                (UNPINNED_ICON, bright),
-            ]
-        );
-        workspace.tab_mut().info_mut(0).captures = true;
-        workspace.tab_mut().pin(0, "decade.w0.terminal".to_string());
-        workspace.toggle_scratch("terminal");
-        assert_eq!(
-            bar_icons(workspace.layout(), 0),
-            [
-                (CAPTURES_ICON, bright),
-                (NO_INPUT_ICON, muted),
-                (SCRATCH_ICON, bright),
-                (PIN_ICON, bright),
-            ]
-        );
-    }
-
-    #[test]
-    fn only_a_scratch_pane_has_the_input_button_and_unmarking_it_turns_accept_input_off() {
-        let mut workspace = at_home();
         workspace.tab_mut().info_mut(0).input = true;
-        workspace.mark_panes();
-        let actions = |workspace: &Workspace| -> Vec<PaneAction> {
-            let pane = workspace.layout().pane(0).unwrap();
-            pane.marks
-                .buttons
-                .iter()
-                .map(|button| button.action)
-                .collect()
-        };
-        assert!(!actions(&workspace).contains(&PaneAction::Input));
-        assert!(tags(workspace.layout(), 0).is_empty());
-        workspace.toggle_scratch("terminal");
-        assert_eq!(
-            actions(&workspace),
-            [
-                PaneAction::Captures,
-                PaneAction::Input,
-                PaneAction::Scratch,
-                PaneAction::Pin
-            ]
-        );
-        assert_eq!(
-            tags(workspace.layout(), 0),
-            [INPUT_ICON.to_string(), "scratch".to_string()]
-        );
         workspace.toggle_scratch("terminal");
         assert!(!workspace.tab().info(0).input);
-    }
-
-    #[test]
-    fn the_bar_buttons_hit_the_actions_where_they_are_drawn() {
-        let workspace = at_home();
-        let layout = workspace.layout();
-        let inner = layout.pane(0).unwrap().rect.inner();
-        let end = inner.column + inner.columns;
-        let hit = |column| layout.bar_hit(column, inner.row).map(|(_, button)| button);
-        assert_eq!(hit(end - 1), Some(BarButton::Close));
-        assert_eq!(hit(end - 5), Some(BarButton::Zoom));
-        assert_eq!(hit(end - 9), Some(BarButton::Action(PaneAction::Pin)));
-        assert_eq!(hit(end - 13), Some(BarButton::Action(PaneAction::Scratch)));
-        assert_eq!(hit(end - 17), Some(BarButton::Action(PaneAction::Captures)));
-        assert_eq!(hit(end - 21), Some(BarButton::Name));
     }
 
     #[test]
