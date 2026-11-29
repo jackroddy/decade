@@ -1,7 +1,9 @@
 #!/bin/sh
 # Create or remove the headless Hyprland output that decade opens on during
 # development. The monitor, workspace and window rules for it live in
-# ~/.config/hypr; this only makes the output exist.
+# ~/.config/hypr. Hyprland ignores the rule that names the output's
+# workspace, so this renames the workspace the output shows after creating
+# it, and a window the rules send there shows in a capture.
 #
 #   scripts/devscreen             create headless-dev if it is missing
 #   scripts/devscreen off         remove it
@@ -18,9 +20,17 @@ exists() {
     hyprctl -j monitors | grep -q "\"name\": \"$name\""
 }
 
+create() {
+    exists && return
+    hyprctl output create headless "$name"
+    workspace=$(hyprctl -j monitors |
+        jq -r --arg name "$name" '.[] | select(.name == $name) | .activeWorkspace.id')
+    hyprctl dispatch "hl.dsp.workspace.rename({ workspace = \"$workspace\", name = \"$name\" })"
+}
+
 case ${1:-on} in
 on)
-    exists || hyprctl output create headless "$name"
+    create
     ;;
 off)
     exists && hyprctl output remove "$name"
@@ -30,7 +40,7 @@ shot)
     ;;
 run)
     shift
-    exists || hyprctl output create headless "$name"
+    create
     exec "$scripts/decade-dev" --class decade-dev "$@"
     ;;
 *)
