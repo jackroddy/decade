@@ -17,11 +17,20 @@
   "lease_expires": "2026-11-29T06:14:16.832624919Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.52832014Z",
-  "updated_at": "2026-11-29T05:59:16.832624919Z",
+  "updated_at": "2026-11-29T06:02:56.506785576Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "973b9e69",
+      "at": "2026-11-29T06:02:56.506784886Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "c5a52e5 declares the palette in `decade/src/viewer/palette.rs`.\n\n- The groups are Launch, New workspace, Change directory, Close tab and Close workspace. Each sits at the palette's top level beside decade's chord commands from `decade/src/viewer/input.rs`. Super+Shift+Space opens it as before.\n- The Settings row is left out. The settings panel comes under decade-0b4ae6, which can declare it.\n- The directory browser keeps `browse` from `decade/src/chrome/menu.rs`. An empty query lists `~/`, so the group works when opened from the top level as well as from \"+ new workspace\".\n- The browser's listing is cached by query in `Palette::browsed`. una builds twice per event, and reading the directory on every build would repeat the work.\n- `Palette::open_change_directory` sets the workspace that Change directory acts on. decade-a6b3ac's workspace menu is meant to call it. Until then it carries `#[allow(dead_code)]`. The target falls back to the shown workspace once the palette has closed.\n- The Launch group reads `crate::chrome::apps::installed` and `crate::chrome::menu::App`. Both must move into the viewer when decade-cc6d64 deletes `decade/src/chrome/`.",
+      "commit": "c5a52e5",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
