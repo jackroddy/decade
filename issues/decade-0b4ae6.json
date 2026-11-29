@@ -18,11 +18,20 @@
   "lease_expires": "2026-11-29T06:29:07.771211723Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:51:43.030064216Z",
-  "updated_at": "2026-11-29T06:14:07.771211723Z",
+  "updated_at": "2026-11-29T06:16:46.353177979Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "1c470ecc",
+      "at": "2026-11-29T06:16:46.353177279Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "88a2212 settles the question in the body. The settings stay a panel and do not become two palette commands. A toggle shows its state, which a palette command cannot. Settings in the palette opens the panel.\n\n- The panel lives in `Popups::settings_panel` in `decade/src/viewer/popups.rs`. It is a box on `Layer::Popup` holding a label and two `Ui::toggle`. The toggles read \"Focus follows pointer\" and \"Side mouse buttons reach programs\". una's toggle shows on as bold text with the selected fill, and has no separate on or off mark.\n- A click or Space on a toggle sends `settings` with both values. The panel reads the values from the server's `settings` state, so it shows what the server holds.\n- The server's settings moved to `decade/src/server/settings.rs` at version 2, with only `follow_pointer` and `side_buttons`. `parse` takes version 1 too, and serde skips the old keys. `decade/src/chrome/settings.rs` is unused by the server now. decade-cc6d64 deletes it with the rest of `decade/src/chrome/`.\n\nChecks. A test in `popups.rs` clicks the side buttons toggle and checks the command, then closes the panel with Escape. A headless run with its own `XDG_CONFIG_HOME` opened Settings from the palette. Space turned focus follows pointer off. The capture showed the panel, and the written file read `version = 2` with `follow_pointer = false`.",
+      "commit": "88a2212",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "4605830",
