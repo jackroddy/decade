@@ -1,0 +1,10 @@
+{
+  "slug": "test-server-runtime-dir-before-bus",
+  "text": "Set XDG_RUNTIME_DIR before dbus-run-session when running a test decade server. The private bus starts portals and gvfsd with its own environment. A document portal started with the real runtime dir mounts /run/user/<uid>/doc and leaves a dead FUSE mount when killed, which fusermount3 -u clears. These services outlive the server. Killing each process whose /proc environ names the test runtime dir stops them all. Seen 2026-11-28.",
+  "created_at": "2026-11-29T05:15:12.993539484Z",
+  "updated_at": "2026-11-29T05:15:12.993539484Z",
+  "stamp": {
+    "commit": "f85ebe9",
+    "branch": "una"
+  }
+}
