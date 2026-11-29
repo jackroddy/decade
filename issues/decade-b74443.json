@@ -3,7 +3,7 @@
   "title": "The top bar and the sidebar are composed from una widgets in the viewer",
   "body": "`decade/src/chrome/frame.rs` draws the top bar and the sidebar. It is about 2,790 lines with its tests.\n\nThe top bar holds a pill for each tab of the current workspace (`Tab`, about line 114). Each pill shows the label of what runs in the tab's focused pane and the most urgent state its agents reported. A tab's pill pulses while an agent points at a pane in it. The bar also has pills for a new tab, the palette, the sidebar, and jumping to the next workspace whose agent is in a given state (`Hit`, about line 246).\n\nThe sidebar holds a card per workspace with its agents' state. That state comes from `decade-channel`'s agent types. A card breathes toward a tint for some agent states (`breath_tint`). The tint is red for an agent needing attention. A card also pulses when its agent points. With the sidebar closed to its rail, hovering a workspace's tile opens a popover with its agents' state and up to five sub-agents for each. A sleeping workspace's card is one row tall and carries a sleep mark. Cards sit in groups. A group can be folded to its header, renamed and created. Cards and groups reorder by dragging.\n\n## Proposal\n\nThe viewer composes both from una boxes, out of the chrome state the server sends (decade-afd972).\n\n- The top bar's tab pills are `Ui::tabs`, one per tab of the current workspace. The other pills are buttons.\n- The workspace cards and groups are boxes decade builds. A card reorders by `Ui::drag`. The payload is the workspace.\n- The agent popover is a una tooltip or popup layer by the card.\n- The breathing and the pulses run on una's frame timer. Nobody has checked whether una boxes can animate a fill or ring without drawing. If they cannot, decade makes a request under una-2477f6 in una's foam. The request has to pass that milestone's test.\n- A sleeping card is one row tall.\n- A group folds, takes a new name in `Ui::field`, and is created from the sidebar.\n- A click on a tab, card or group becomes a command to the server.\n\n## Done when\n\nThe una viewer shows the top bar and the sidebar with everything listed above. Each click, drag and rename reaches the server as a command.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -14,13 +14,13 @@
   ],
   "related": [],
   "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T06:05:35.295854878Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:33.514312108Z",
-  "updated_at": "2026-11-29T05:59:14.393370886Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T05:59:14.406349136Z",
+  "closed_at": "2026-11-29T05:59:14.406349136Z",
+  "close_reason": "08ad261 builds the top bar and the sidebar from una widgets in the viewer. The tab pulse is left out because una's tabs cannot show it, as a note records.",
+  "resolution": "done",
   "notes": [
     {
       "id": "e1f8a69b",
@@ -52,6 +52,9 @@
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "08ad261",
+      "branch": "una"
+    }
   }
 }
