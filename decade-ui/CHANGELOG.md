@@ -11,6 +11,8 @@ cargo's reading of it below 1.0: the **minor** is the breaking axis, so 0.2 to
 
 ### Added
 
+- `Layout::set_root` replaces a layout's tree with another that holds
+  the same panes, and lays the panes out again.
 - `Layout::resize_to` moves a pane's borders so that the pane is as
   close to a number of columns and rows as the splits allow. It takes
   room from the panes beside it, nearest first, down to their smallest.

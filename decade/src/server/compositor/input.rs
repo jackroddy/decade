@@ -623,16 +623,20 @@ impl State {
                 self.relayout();
             }
             Key::NewPane => {
-                self.new_terminal_pane();
+                let at = self.layout().focused;
+                self.new_terminal_pane(self.current(), self.tab_index(), at);
             }
-            Key::NewTab => self.new_tab(),
+            Key::NewTab => self.new_tab(self.current()),
             Key::PreviousTab | Key::NextTab => {
                 let shown = &self.workspaces[self.current()];
                 let count = shown.tabs.len();
                 let step = if key == Key::NextTab { 1 } else { count - 1 };
-                self.show_tab((shown.active_tab + step) % count);
+                self.show_tab(self.current(), (shown.active_tab + step) % count);
             }
-            Key::NewPaneTab => self.new_pane_tab(),
+            Key::NewPaneTab => {
+                let focused = self.layout().focused;
+                self.new_pane_tab(self.current(), self.tab_index(), focused);
+            }
             Key::PreviousPaneTab | Key::NextPaneTab => {
                 let focused = self.layout().focused;
                 if let Some(pane) = self.layout_mut().pane_mut(focused)
@@ -652,7 +656,7 @@ impl State {
             Key::Picker => self.open_picker(),
             Key::Restart => {
                 let focused = self.layout().focused;
-                self.restart_pane(self.current(), focused);
+                self.restart_pane(self.current(), self.tab_index(), focused);
             }
             Key::Dialog(key) => self.dialog_key(key),
             Key::Menu(key) => {
@@ -674,7 +678,7 @@ impl State {
         let (at, cell, bar) = (self.pointer_physical(), self.chrome_cell(), self.bar);
         let ctrl = self.seat.get_keyboard().unwrap().modifier_state().ctrl;
         match self.layout_mut().press(at, cell, bar, ctrl) {
-            Press::Close(id) => self.close_pane(id),
+            Press::Close(id) => self.close_pane(self.current(), self.tab_index(), id),
             Press::Zoom(id) => self.toggle_zoom(id),
             Press::Action(id, action) => self.pane_action(id, action),
             Press::Tab(id, index) => self.show_pane_tab(id, index),
@@ -713,7 +717,7 @@ impl State {
             PaneAction::Pin => self.toggle_pin(id),
             PaneAction::Restart => {
                 self.focus(id);
-                self.restart_pane(self.current(), id);
+                self.restart_pane(self.current(), self.tab_index(), id);
             }
             PaneAction::Wake => {
                 let id = self.workspaces[self.current()].id;

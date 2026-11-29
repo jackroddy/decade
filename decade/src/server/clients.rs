@@ -71,6 +71,11 @@ impl Client {
         Some(app_id.rsplit('.').next().unwrap_or(app_id).to_string())
     }
 
+    /// The title the client set, if any.
+    pub fn title(&self) -> Option<String> {
+        toplevel_data(self.toplevel.wl_surface(), |data| data.title.clone())
+    }
+
     /// The client's title, or the last part of its app id.
     pub fn label(&self) -> Option<String> {
         let title = toplevel_data(self.toplevel.wl_surface(), |data| data.title.clone());

@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::chrome::prompt::{self, Answer};
 use crate::png;
 use crate::server::mcp;
+use crate::wire;
 
 use super::record;
 use crate::server::workspace::PaneInfo;
@@ -104,6 +105,8 @@ pub(super) struct Capturing {
 
 /// A screenshot waiting on the person's answer to the dialog.
 pub(super) struct Asking {
+    /// The request's id in `consent`.
+    request: u32,
     workspace: u32,
     pane: String,
     agent: String,
@@ -269,7 +272,9 @@ impl State {
         }
         self.dismiss_popups();
         self.block_input();
+        self.next_request += 1;
         self.asking = Some(Asking {
+            request: self.next_request,
             workspace: id,
             pane,
             agent,
@@ -469,10 +474,58 @@ impl State {
     /// person's answer.
     pub(super) fn prompt(&self) -> Option<Dialog<'static, Answer>> {
         let asking = self.asking.as_ref()?;
+        Some(Dialog {
+            armed: asking.armed(Instant::now()),
+            selected: asking.cursor.selected,
+            window: self.window(),
+            cell: self.menu_cell(),
+            ..self.dialog(asking)
+        })
+    }
+
+    /// The request waiting for the person's answer, as `consent` carries
+    /// it, with the id of its workspace and the name of its pane.
+    pub(super) fn consent(&self) -> Option<(u32, &str, wire::Consent)> {
+        let asking = self.asking.as_ref()?;
+        let dialog = self.dialog(asking);
+        let kind = match asking.asker {
+            Asker::Mcp(_) => 1,
+            Asker::Save { .. } => 2,
+            Asker::Record { .. } => 3,
+            Asker::Input(_) => 4,
+            Asker::Resize(_) => 5,
+        };
+        let consent = wire::Consent {
+            request: asking.request,
+            kind,
+            pane: 0,
+            question: dialog.question,
+            detail: dialog.detail,
+            path: dialog.path.unwrap_or_default(),
+        };
+        Some((asking.workspace, &asking.pane, consent))
+    }
+
+    /// Answer consent request `request` with the person's `answer`, when
+    /// it still waits.
+    pub(super) fn answer_consent(&mut self, request: u32, answer: wire::Answer) {
+        if (self.asking.as_ref()).is_none_or(|asking| asking.request != request) {
+            return;
+        }
+        let answer = match answer {
+            wire::Answer::Once => Answer::Once,
+            wire::Answer::Accept => Answer::Always,
+            wire::Answer::Deny => Answer::Deny,
+        };
+        self.answer_screenshot(Some(answer));
+    }
+
+    /// The question, detail and choices of the dialog for `asking`.
+    fn dialog(&self, asking: &Asking) -> Dialog<'static, Answer> {
         let workspace = (self.workspace_index(asking.workspace))
             .map(|index| self.workspaces[index].name.clone())
             .unwrap_or_default();
-        let dialog = match &asking.asker {
+        match &asking.asker {
             Asker::Mcp(_) => prompt::dialog(&asking.agent, &workspace, &asking.pane),
             Asker::Save { file, .. } => prompt::save_dialog(&asking.agent, &asking.pane, file),
             Asker::Record { plan, .. } => prompt::record_dialog(
@@ -493,14 +546,7 @@ impl State {
             Asker::Resize(resize) => {
                 prompt::resize_dialog(&asking.agent, &asking.pane, resize.from, resize.size)
             }
-        };
-        Some(Dialog {
-            armed: asking.armed(Instant::now()),
-            selected: asking.cursor.selected,
-            window: self.window(),
-            cell: self.menu_cell(),
-            ..dialog
-        })
+        }
     }
 
     /// Answer the dialog with what `key` gives, or move its selection.

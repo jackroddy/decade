@@ -481,6 +481,19 @@ impl State {
         })
     }
 
+    /// The workspace, tab and pane an agent's script plays in, when it
+    /// started and the driven tag's text.
+    pub(super) fn driven(&self) -> Option<(u32, usize, usize, Instant, &str)> {
+        let driving = self.driving.as_ref()?;
+        Some((
+            driving.workspace,
+            driving.tab,
+            driving.pane_id,
+            driving.started,
+            &driving.label,
+        ))
+    }
+
     /// Whether the active viewer shows workspace `id`.
     fn on_active_viewer(&self, id: u32) -> bool {
         (self.active.and_then(|viewer| self.viewers.get(&viewer)))

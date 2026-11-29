@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use smithay::reexports::calloop::RegistrationToken;
@@ -29,6 +30,13 @@ const NO_INPUT_ICON: char = '\u{f037e}';
 
 pub type Layout = decade_ui::Layout<PaneAction>;
 pub type Pane = decade_ui::Pane<PaneAction>;
+
+/// A new id for a tab or a pane on the viewer socket. Ids start at 1 and
+/// are never given out twice.
+pub fn next_id() -> u32 {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// What a button decade puts on a pane runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,6 +93,8 @@ pub struct Point {
 
 /// One split tree of panes in a workspace.
 pub struct Tab {
+    /// The tab's id on the viewer socket.
+    pub id: u32,
     pub layout: Layout,
 
     /// What decade keeps about each pane of `layout`, by pane id.
@@ -102,6 +112,9 @@ pub struct Tab {
 
 /// What decade keeps about a pane besides its place in the layout.
 pub struct PaneInfo {
+    /// The pane's id on the viewer socket.
+    pub id: u32,
+
     /// Whether the pane stays, waiting for its program, when its last
     /// client goes.
     pub pinned: bool,
@@ -133,9 +146,10 @@ pub struct PaneInfo {
     pub input: bool,
 }
 
-impl Default for PaneInfo {
-    fn default() -> PaneInfo {
+impl PaneInfo {
+    fn new() -> PaneInfo {
         PaneInfo {
+            id: next_id(),
             pinned: false,
             next_tab: 2,
             app_id: None,
@@ -153,9 +167,10 @@ impl Tab {
     /// A tab holding `layout`, with nothing kept yet about its panes.
     pub fn new(layout: Layout) -> Tab {
         let info = (layout.panes.iter())
-            .map(|pane| (pane.id, PaneInfo::default()))
+            .map(|pane| (pane.id, PaneInfo::new()))
             .collect();
         Tab {
+            id: next_id(),
             layout,
             info,
             clients: HashMap::new(),
@@ -176,7 +191,7 @@ impl Tab {
     /// return its id.
     pub fn add_pane(&mut self, at: usize, name: String) -> usize {
         let id = self.layout.add_beside(at, name);
-        self.info.insert(id, PaneInfo::default());
+        self.info.insert(id, PaneInfo::new());
         id
     }
 

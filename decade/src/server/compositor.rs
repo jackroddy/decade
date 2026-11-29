@@ -1,4 +1,5 @@
 mod channels;
+mod commands;
 mod driving;
 mod groups;
 mod input;
@@ -8,6 +9,7 @@ mod render;
 mod resizing;
 mod screenshot;
 mod selection;
+mod sync;
 mod viewers;
 
 use std::collections::HashMap;
@@ -173,6 +175,15 @@ pub struct State {
 
     /// The screenshot waiting on the person's answer to the dialog.
     asking: Option<screenshot::Asking>,
+
+    /// The id the last consent request got.
+    next_request: u32,
+
+    /// The chrome state the viewers last heard.
+    sent: sync::Chrome,
+
+    /// Whether the chrome state may have changed since it was last sent.
+    chrome_dirty: bool,
     capturing: Vec<screenshot::Capturing>,
 
     /// The agent's script playing in a scratch pane.
@@ -308,6 +319,9 @@ pub fn run() {
         groups: Vec::new(),
         next_group: 0,
         asking: None,
+        next_request: 0,
+        sent: sync::Chrome::default(),
+        chrome_dirty: false,
         capturing: Vec::new(),
         driving: None,
         recordings: Vec::new(),
@@ -343,6 +357,10 @@ pub fn run() {
         state.save();
         TimeoutAction::ToDuration(SAVE_EVERY)
     });
+    let _ = handle.insert_source(Timer::from_duration(sync::SYNC_EVERY), |_, _, state| {
+        state.refresh_labels();
+        TimeoutAction::ToDuration(sync::SYNC_EVERY)
+    });
     let ages = Timer::from_duration(AGE_EVERY);
     let _ = handle.insert_source(ages, |_, _, state| {
         let now = Instant::now();
@@ -365,6 +383,9 @@ pub fn run() {
         event_loop
             .dispatch(backlog.then_some(OUTBOX_RETRY), &mut state)
             .unwrap();
+        if state.chrome_dirty {
+            state.sync_chrome();
+        }
         state.render_viewers();
         state.flush_viewers();
         state.display_handle.flush_clients().unwrap();
@@ -564,11 +585,11 @@ fn remove_stale_sockets(dir: &Path) {
 }
 
 impl State {
-    fn launch(&mut self, argv: &[String]) {
+    fn launch(&mut self, workspace: usize, argv: &[String]) {
         let Some((program, args)) = argv.split_first() else {
             return;
         };
-        let workspace = &self.workspaces[self.current()];
+        let workspace = &self.workspaces[workspace];
         let mut command = self.children.command(workspace, program, None);
         command.args(args);
         if let Err(error) = self.children.spawn(workspace, command) {
@@ -1045,7 +1066,7 @@ impl State {
 
     fn run_action(&mut self, action: Action) {
         match action {
-            Action::Launch(argv) => self.launch(&argv),
+            Action::Launch(argv) => self.launch(self.current(), &argv),
             Action::Settings => self.overlay = Some(Overlay::Panel(Panel::new())),
             Action::NewWorkspace(cwd) => self.new_workspace(cwd),
             Action::ChangeDirectory { workspace, cwd } => self.change_directory(workspace, cwd),
@@ -1310,8 +1331,8 @@ impl State {
             Hit::New => self.start_new_workspace(),
             Hit::Palette => self.open_palette(),
             Hit::Sidebar => self.toggle_sidebar(),
-            Hit::Tab(tab) => self.show_tab(tab),
-            Hit::NewTab => self.new_tab(),
+            Hit::Tab(tab) => self.show_tab(self.current(), tab),
+            Hit::NewTab => self.new_tab(self.current()),
             Hit::Next(state) => {
                 if let Some(id) = self.frame(self.current()).next_in(state) {
                     self.show_on_active(id);
@@ -1518,33 +1539,44 @@ impl State {
                 .any(|shown| shown.router.agents.states().max() >= Some(AgentState::Done))
     }
 
-    fn new_terminal_pane(&mut self) {
-        let current = self.current();
-        let shown = &mut self.workspaces[current];
-        if shown.asleep.is_some() {
+    /// Give pane `id` of tab `tab` of workspace `workspace` the focus,
+    /// and the keyboard when the tab is the one on screen.
+    fn focus_at(&mut self, workspace: usize, tab: usize, id: usize) {
+        if workspace == self.current() && tab == self.workspaces[workspace].active_tab {
+            self.focus(id);
             return;
         }
-        let tab = shown.active_tab;
-        let cwd = shown.cwd.clone();
-        let at = shown.tabs[tab].layout.focused;
-        let id = shown.add_pane(tab, at, "terminal", Some(cwd));
-        self.spawn_terminal(current, tab, id);
-        self.relayout();
-        self.focus(id);
+        let layout = &mut self.workspaces[workspace].tabs[tab].layout;
+        if layout.pane(id).is_some() {
+            layout.focused = id;
+            self.request_redraw();
+            self.schedule_save();
+        }
     }
 
-    /// Start a terminal as a new tab of the focused pane, in the pane's
-    /// directory or else the workspace's.
-    fn new_pane_tab(&mut self) {
-        let current = self.current();
-        let shown = &self.workspaces[current];
-        let id = shown.layout().focused;
-        if shown.layout().pane(id).is_none() {
+    /// Open a pane with a terminal beside pane `at` of tab `tab` of
+    /// workspace `workspace`, and focus it.
+    fn new_terminal_pane(&mut self, workspace: usize, tab: usize, at: usize) {
+        let shown = &mut self.workspaces[workspace];
+        if shown.asleep.is_some() || shown.tabs[tab].layout.pane(at).is_none() {
             return;
         }
-        let cwd = (shown.tab().info(id).cwd.clone()).unwrap_or_else(|| shown.cwd.clone());
-        let tab = shown.active_tab;
-        self.spawn_pane_tab(current, tab, id, &cwd, None);
+        let cwd = shown.cwd.clone();
+        let id = shown.add_pane(tab, at, "terminal", Some(cwd));
+        self.spawn_terminal(workspace, tab, id);
+        self.relayout_workspace(workspace);
+        self.focus_at(workspace, tab, id);
+    }
+
+    /// Start a terminal as a new tab of pane `id` of tab `tab` of workspace
+    /// `workspace`, in the pane's directory or else the workspace's.
+    fn new_pane_tab(&mut self, workspace: usize, tab: usize, id: usize) {
+        let shown = &self.workspaces[workspace];
+        if shown.tabs[tab].layout.pane(id).is_none() {
+            return;
+        }
+        let cwd = (shown.tabs[tab].info(id).cwd.clone()).unwrap_or_else(|| shown.cwd.clone());
+        self.spawn_pane_tab(workspace, tab, id, &cwd, None);
     }
 
     /// Show tab `index` of the pane in the current workspace's active tab.
@@ -1557,42 +1589,42 @@ impl State {
         }
     }
 
-    fn new_tab(&mut self) {
-        let current = self.current();
-        if self.workspaces[current].asleep.is_some() {
+    /// Add a tab with a terminal to workspace `workspace`, and show it.
+    fn new_tab(&mut self, workspace: usize) {
+        if self.workspaces[workspace].asleep.is_some() {
             return;
         }
         let area = self.pane_area();
-        let (tab, _) = self.workspaces[current].add_tab(area);
-        let id = self.workspaces[current].tabs[tab].layout.focused;
-        self.spawn_terminal(current, tab, id);
-        self.show_tab(tab);
+        let (tab, _) = self.workspaces[workspace].add_tab(area);
+        let id = self.workspaces[workspace].tabs[tab].layout.focused;
+        self.spawn_terminal(workspace, tab, id);
+        self.show_tab(workspace, tab);
     }
 
-    /// Make tab `tab` of the current workspace the one drawn.
-    fn show_tab(&mut self, tab: usize) {
-        let current = self.current();
-        let shown = &mut self.workspaces[current];
+    /// Make tab `tab` the one workspace `workspace` shows.
+    fn show_tab(&mut self, workspace: usize, tab: usize) {
+        let shown = &mut self.workspaces[workspace];
         if tab >= shown.tabs.len() || tab == shown.active_tab {
             return;
         }
         shown.active_tab = tab;
-        self.workspace_shown();
+        if workspace == self.current() {
+            self.workspace_shown();
+        } else {
+            self.relayout_workspace(workspace);
+        }
     }
 
-    fn restart_pane(&mut self, workspace: usize, id: usize) {
-        let tab = self.workspaces[workspace].tab();
-        if !tab.restartable(id) {
+    /// Start the shell of pane `id` of tab `tab` of workspace `workspace`
+    /// again, when it has exited.
+    fn restart_pane(&mut self, workspace: usize, tab: usize, id: usize) {
+        let entry = &self.workspaces[workspace].tabs[tab];
+        if self.workspaces[workspace].asleep.is_some() || !entry.restartable(id) {
             return;
         }
-        if tab
-            .info(id)
-            .pid
-            .is_some_and(|pid| self.children.running(pid))
-        {
+        if (entry.info(id).pid).is_some_and(|pid| self.children.running(pid)) {
             return;
         }
-        let tab = self.workspaces[workspace].active_tab;
         self.spawn_terminal(workspace, tab, id);
     }
 
@@ -1638,19 +1670,18 @@ impl State {
         true
     }
 
-    fn close_pane(&mut self, id: usize) {
-        let Some(pane) = self.layout().pane(id) else {
+    /// Ask the client of pane `id` of tab `tab` of workspace `workspace`
+    /// to close, or remove the pane when it has none and nothing keeps it.
+    fn close_pane(&mut self, workspace: usize, tab: usize, id: usize) {
+        let shown = &self.workspaces[workspace];
+        let entry = &shown.tabs[tab];
+        let Some(pane) = entry.layout.pane(id) else {
             return;
         };
-        let current = self.current();
-        let scratched = self.workspaces[current].is_scratch(pane);
-        let tab = self.tab();
-        match tab.toplevel(id) {
+        let scratched = shown.is_scratch(pane);
+        match entry.toplevel(id) {
             Some(toplevel) => toplevel.send_close(),
-            None if !tab.info(id).pinned || scratched => {
-                let tab = self.workspaces[current].active_tab;
-                self.remove_pane(current, tab, id);
-            }
+            None if !entry.info(id).pinned || scratched => self.remove_pane(workspace, tab, id),
             None => {}
         }
     }
@@ -1674,42 +1705,63 @@ impl State {
         self.relayout();
     }
 
-    fn toggle_pin(&mut self, id: usize) {
-        let tab = self.tab();
-        let Some(pane) = tab.layout.pane(id) else {
+    /// Pin pane `id` of tab `tab` of workspace `workspace` to wait for
+    /// its client's app id when it is empty, or unpin it.
+    fn set_pinned(&mut self, workspace: usize, tab: usize, id: usize, on: bool) {
+        let entry = &self.workspaces[workspace].tabs[tab];
+        let Some(pane) = entry.layout.pane(id) else {
             return;
         };
-        let pinned = tab.info(id).pinned;
-        let app_id = (tab.clients_in(pane).next())
+        let app_id = (entry.clients_in(pane).next())
             .and_then(|client| clients::app_id(client.toplevel.wl_surface()));
-        if pinned {
-            self.tab_mut().unpin(id);
-            let current = self.current();
-            let tab = self.workspaces[current].active_tab;
-            self.prune(current, tab, id);
+        let entry = &mut self.workspaces[workspace].tabs[tab];
+        if !on {
+            entry.unpin(id);
+            self.prune(workspace, tab, id);
         } else if let Some(app_id) = app_id {
-            self.tab_mut().pin(id, app_id);
+            entry.pin(id, app_id);
         }
-        let current = self.current();
-        self.workspaces[current].mark_panes();
+        self.workspaces[workspace].mark_panes();
         self.request_redraw();
         self.schedule_save();
     }
 
-    /// Mark the pane as a scratch pane, or unmark it. An empty transient
-    /// pane that loses the mark is removed.
+    /// Mark pane `id` of tab `tab` of workspace `workspace` as a scratch
+    /// pane, or unmark it. An empty transient pane that loses the mark is
+    /// removed.
+    fn set_scratch(&mut self, workspace: usize, tab: usize, id: usize, on: bool) {
+        let shown = &mut self.workspaces[workspace];
+        let Some(pane) = shown.tabs[tab].layout.pane(id) else {
+            return;
+        };
+        if shown.is_scratch(pane) == on {
+            return;
+        }
+        let name = pane.name.clone();
+        shown.toggle_scratch(&name);
+        self.prune(workspace, tab, id);
+        self.request_redraw();
+        self.schedule_save();
+    }
+
+    fn toggle_pin(&mut self, id: usize) {
+        let pinned = self.tab().info.get(&id).is_some_and(|info| info.pinned);
+        let (current, tab) = (self.current(), self.tab_index());
+        self.set_pinned(current, tab, id, !pinned);
+    }
+
     fn toggle_scratch(&mut self, id: usize) {
         let Some(pane) = self.layout().pane(id) else {
             return;
         };
-        let name = pane.name.clone();
-        let current = self.current();
-        let shown = &mut self.workspaces[current];
-        shown.toggle_scratch(&name);
-        let tab = shown.active_tab;
-        self.prune(current, tab, id);
-        self.request_redraw();
-        self.schedule_save();
+        let scratched = self.workspaces[self.current()].is_scratch(pane);
+        let (current, tab) = (self.current(), self.tab_index());
+        self.set_scratch(current, tab, id, !scratched);
+    }
+
+    /// The index of the active tab of the workspace on screen.
+    fn tab_index(&self) -> usize {
+        self.workspaces[self.current()].active_tab
     }
 
     fn client_geometry(&self, pane: &Pane) -> (Point<i32, Logical>, Size<i32, Logical>) {

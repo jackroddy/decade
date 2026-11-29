@@ -411,6 +411,12 @@ impl<A: Copy + PartialEq> Layout<A> {
         &self.root
     }
 
+    /// Replace the tree with `root`, which holds each of the panes once.
+    pub fn set_root(&mut self, root: Node) {
+        self.root = root;
+        self.arrange();
+    }
+
     pub fn resize(&mut self, area: CellRect) {
         self.area = area;
         self.arrange();

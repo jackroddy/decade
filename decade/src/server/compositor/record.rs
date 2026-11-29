@@ -756,6 +756,17 @@ impl State {
         }
     }
 
+    /// The workspace, tab and pane of each running recording, with when
+    /// it started.
+    pub(super) fn recorded_panes(&self) -> impl Iterator<Item = (u32, usize, usize, Instant)> + '_ {
+        (self.recordings.iter())
+            .filter(|recording| recording.running())
+            .map(|recording| {
+                let at = (recording.workspace, recording.tab, recording.pane_id);
+                (at.0, at.1, at.2, recording.started)
+            })
+    }
+
     /// Whether a recording runs, which keeps the pulse timer drawing.
     pub(super) fn recording(&self) -> bool {
         self.recordings.iter().any(Recording::running)

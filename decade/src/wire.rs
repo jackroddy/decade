@@ -41,6 +41,13 @@ pub const CAPS_LOCK: u32 = 1;
 /// The Num Lock bit of `locked` in `keys`.
 pub const NUM_LOCK: u32 = 2;
 
+// the bits of a pane's `flags` in `tab`
+pub const PINNED: u32 = 1;
+pub const SCRATCH: u32 = 2;
+pub const CAPTURES: u32 = 4;
+pub const INPUT: u32 = 8;
+pub const RESTARTABLE: u32 = 16;
+
 /// How long a side with unsent messages waits before trying the socket again.
 pub const OUTBOX_RETRY: Duration = Duration::from_millis(5);
 
@@ -564,7 +571,7 @@ pub struct Recording {
 }
 
 /// The consent request waiting for an answer, as `consent` describes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Consent {
     pub request: u32,
     pub kind: u32,
@@ -2241,7 +2248,7 @@ mod tests {
             ViewerMessage::Restart { pane: 3 },
             ViewerMessage::SetFlag {
                 pane: 4,
-                flag: 2,
+                flag: SCRATCH,
                 on: true,
             },
             ViewerMessage::RenamePane {
@@ -2433,7 +2440,7 @@ mod tests {
                     TabPane {
                         id: 3,
                         name: "terminal".into(),
-                        flags: 1 | 16,
+                        flags: PINNED | RESTARTABLE,
                         waiting: "".into(),
                         shown: 0,
                         labels: vec![],
@@ -2441,7 +2448,7 @@ mod tests {
                     TabPane {
                         id: 4,
                         name: "code".into(),
-                        flags: 4 | 8 | 2,
+                        flags: CAPTURES | INPUT | SCRATCH,
                         waiting: "".into(),
                         shown: 1,
                         labels: vec!["nvim".into(), "zsh".into()],
@@ -2449,7 +2456,7 @@ mod tests {
                     TabPane {
                         id: 9,
                         name: "browser".into(),
-                        flags: 1,
+                        flags: PINNED,
                         waiting: "firefox".into(),
                         shown: 0,
                         labels: vec![],

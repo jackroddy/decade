@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -12,8 +13,8 @@ use crate::wire::{
     self, CAPS_LOCK, Decoder, NUM_LOCK, Outbox, SCALE, Selection, ServerMessage, ViewerMessage,
 };
 
-use super::State;
 use super::input::Repeat;
+use super::{State, sync};
 
 const MAX_KEYCODE: u32 = 0xffff;
 const MAX_LOGICAL: u32 = 16384;
@@ -24,6 +25,7 @@ pub(super) const KEY_NUMLOCK: u32 = 69;
 
 impl State {
     pub(super) fn request_redraw(&mut self) {
+        self.chrome_dirty = true;
         for viewer in self.viewers.values_mut() {
             viewer.wants_frame = true;
         }
@@ -67,6 +69,8 @@ impl State {
                 buttons: Vec::new(),
                 workspace: self.workspaces[0].id,
                 focused: false,
+                seen: HashMap::new(),
+                resend: Vec::new(),
             },
         );
         let mut decoder = Decoder::new();
@@ -209,10 +213,15 @@ impl State {
         if let Some(entry) = self.viewers.get_mut(&viewer) {
             entry.workspace = workspace;
         }
-        self.send(viewer, ServerMessage::Showing { id: workspace });
+        self.send(
+            viewer,
+            ServerMessage::Showing {
+                id: sync::wire_id(workspace),
+            },
+        );
     }
 
-    fn show(&mut self, viewer: usize, workspace: u32) {
+    pub(super) fn show(&mut self, viewer: usize, workspace: u32) {
         let before = self.current();
         let Some(entry) = self.viewers.get(&viewer) else {
             return;
@@ -381,7 +390,7 @@ impl State {
                 eprintln!("decade: a viewer reported an error: {message}");
                 self.viewer_gone(id);
             }
-            _ => {}
+            command => self.command(id, command),
         }
     }
 
@@ -389,7 +398,7 @@ impl State {
     fn listing(&self) -> Vec<wire::Listed> {
         (self.workspaces.iter())
             .map(|workspace| wire::Listed {
-                id: workspace.id,
+                id: sync::wire_id(workspace.id),
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.display().to_string(),
                 panes: workspace.panes().count() as u32,
@@ -411,7 +420,7 @@ impl State {
         }
         let version = version.min(wire::VERSION);
         self.send(id, ServerMessage::Welcome { version });
-        self.set_shown(id, self.workspaces[0].id);
+        self.send_chrome(id);
         self.make_active(id);
         self.send_cursor(id);
         for selection in [Selection::Clipboard, Selection::Primary] {
@@ -545,6 +554,13 @@ pub(super) struct Viewer {
 
     /// Whether the viewer's window has keyboard focus on its host.
     pub(super) focused: bool,
+
+    /// The newest `layout` serial the server has handled for each tab.
+    pub(super) seen: HashMap<u32, u32>,
+
+    /// The tabs to send the viewer at the next sync whether or not they
+    /// changed.
+    pub(super) resend: Vec<u32>,
 }
 
 /// Record a key or button as held or let go.
