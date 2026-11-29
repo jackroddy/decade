@@ -20,9 +20,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:17.031291518Z",
-  "updated_at": "2026-11-29T06:31:28.680271029Z",
+  "updated_at": "2026-11-29T06:31:37.674514799Z",
   "closed_at": "2026-11-29T06:31:28.680271029Z",
-  "close_reason": "354ee89 deletes decade-ui and decade/src/chrome/ and gives the server its own tree. 950f2fa bumps the save file to version 10, and a test reads a version 9 file. The note above has the details.",
+  "close_reason": "354ee89 deletes decade-ui and decade/src/chrome/ and gives the server its own tree. f85ebe9 had already deleted draw.rs, text.rs and rounded.frag. 950f2fa bumps the save file to version 10, and a test reads a version 9 file. The note above has the details.",
   "resolution": "done",
   "notes": [
     {
