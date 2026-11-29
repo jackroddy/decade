@@ -3,7 +3,7 @@
   "title": "Does the workspace picker show client windows scaled down?",
   "body": "The workspace picker is `decade/src/chrome/picker.rs`. It shows each workspace as a tile with a thumbnail of its panes. The thumbnails are client windows scaled down. `Grid::new` (about lines 84 to 88) works out the one scale every thumbnail is drawn at. `paint_picker` in `decade/src/server/compositor/render.rs` draws each workspace's panes at that scale.\n\ndecade's `CLAUDE.md` has a rule on text under \"Text\". una's `CLAUDE.md` has the same one. Text is rasterized at its physical pixel size and drawn at that size on whole pixels. Text is never scaled. Anything drawn scaled, such as the drag ghost, leaves its text out. Today's picker already scales the text inside client windows. So far the rule has covered only text decade rasterizes. decade cannot take text out of a client's pixels.\n\nThe drag ghost of a moving pane is settled. Under decade-ecc356 decade's panes are una's `Ui::panes`. una draws its ghost as a box with the pane's name in it and no pixels. What is left is what a picker tile shows.\n\nUnder decade-ecc356 the viewer builds the picker from una boxes, in decade-b746cd.\n\n## Options\n\n| option | what the picker shows | cost |\n|---|---|---|\n| Scaled client pixels | Each thumbnail is the pane's dmabuf scaled down, as today. The viewer could show the same buffer on a second `Surface` drawn smaller, or the server could render a small copy. una's own text, such as the workspace's name, stays at full size over the tile. | Client text is drawn scaled, as today. A second, smaller showing of a pane's buffer may need a call una does not have. Nobody has checked. |\n| The layout, without pixels | Each tile draws the workspace's split as boxes, with each pane's name in una's text at full size. | No preview of what each program shows. A workspace of several terminals looks like its names only. |\n| Full-size crops | Each tile shows a crop of a pane at one texel per pixel, with nothing scaled. | A crop shows only a corner of a program, and a tile holds one pane well at most. |\n\nThe lean was the layout without pixels. It matches una's ghost and needs nothing new from una. The pane names already say which program is where.\n\n## Decision\n\nJack accepted the lean on 2026-11-28. Each picker tile draws its workspace's split as boxes and shows no client pixels. Each pane's name is in una's text at full size.\n\n## Done when\n\nJack has chosen, and decade-b746cd says what a tile shows.",
   "type": "decision",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -15,16 +15,19 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:58.428472222Z",
-  "updated_at": "2026-11-29T04:15:36.134478218Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T04:19:20.993927435Z",
+  "closed_at": "2026-11-29T04:19:20.993927435Z",
+  "close_reason": "Jack accepted the lean on 2026-11-28. Each picker tile draws its workspace's split as boxes with pane names at full size and no client pixels. decade-b746cd now states this.",
+  "resolution": "done",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "4605830",
+      "branch": "dev"
+    }
   }
 }
