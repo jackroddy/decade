@@ -15,9 +15,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:55:45.126712243Z",
-  "updated_at": "2026-11-29T04:19:20.980963557Z",
+  "updated_at": "2026-11-29T04:19:29.433387995Z",
   "closed_at": "2026-11-29T04:19:20.980963557Z",
-  "close_reason": "Jack accepted the lean on 2026-11-28. Only `follow_pointer` and `side_buttons` survive, font sizes come from una.toml, and the settings file moves to version 2. decade-0b4ae6 now states this.",
+  "close_reason": "Jack accepted the lean on 2026-11-28. Only `follow_pointer` and `side_buttons` survive. Font sizes come from una.toml. The settings file moves to version 2. decade-0b4ae6 now states this.",
   "resolution": "done",
   "notes": [],
   "stamps": {
