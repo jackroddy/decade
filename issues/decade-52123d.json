@@ -20,7 +20,7 @@
   "lease_expires": "2026-11-29T05:59:49.693304811Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-29T05:50:27.384012118Z",
+  "updated_at": "2026-11-29T05:50:27.397345977Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -46,6 +46,14 @@
       "at": "2026-11-29T05:50:27.384011388Z",
       "author": "Jack Roddy/efe3120d",
       "text": "`pane.close` still comes from `Ui::panes`. Leaving it out waits on una-a39472. una cannot tell the viewer whether `PanesSignal::close` came from the x or from the command. The viewer works around it in `pane_chrome::close_clicked`. It sends `close_pane` only when the build's events hold a left-button release. A click on the x comes with one. A chord runs the command on a key event. A palette row runs it in the build after the click, and that build has no events. A `TODO` marks the check for removal once una-a39472 lands.",
+      "commit": "31adcf6",
+      "branch": "una"
+    },
+    {
+      "id": "657b5c09",
+      "at": "2026-11-29T05:50:27.397344897Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Dead end: the bar cannot be shown in a headless capture. Hyprland's `send_key_state` gives the window keyboard focus for each call and takes it away after. The viewer saw focus in, Super down with its modifiers, the modifiers cleared and focus out, all from one call. Super therefore never stays held between calls. The bar is checked instead by the test `the_bar_shows_the_panes_tags_while_the_pane_modifier_is_held` in `pane_chrome.rs`. That test drives `Ui::frame` with an `Event::Mods` holding Super, reads the text shapes of the scene, and clicks the pin button. A capture of the panes with the change in place showed both panes of a split as before.",
       "commit": "31adcf6",
       "branch": "una"
     }
