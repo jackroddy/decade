@@ -15,9 +15,9 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:51:58.428472222Z",
-  "updated_at": "2026-11-29T04:19:20.993927435Z",
+  "updated_at": "2026-11-29T04:19:29.445717916Z",
   "closed_at": "2026-11-29T04:19:20.993927435Z",
-  "close_reason": "Jack accepted the lean on 2026-11-28. Each picker tile draws its workspace's split as boxes with pane names at full size and no client pixels. decade-b746cd now states this.",
+  "close_reason": "Jack accepted the lean on 2026-11-28. Each picker tile draws its workspace's split as boxes and shows no client pixels. Pane names are drawn at full size. decade-b746cd now states this.",
   "resolution": "done",
   "notes": [],
   "stamps": {
