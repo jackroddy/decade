@@ -68,6 +68,11 @@ against no other account.
 **Closing panes.** No keybind closes a pane. A pane closes only through the
 x on its bar or when the program in it exits.
 
+**Pane modifier.** decade's pane modifier is Ctrl. Holding Ctrl shows the
+pane bars. Ctrl with a drag moves a pane. The modifier never moves to Super.
+Omarchy binds Super with the left button to Hyprland's window move. A Super
+drag therefore never reaches decade.
+
 **Text.** decade rasterizes text at its physical pixel size and draws each
 texture at that size, on whole pixels. Text is never scaled. Anything drawn
 scaled, such as the drag ghost, leaves its text out.
