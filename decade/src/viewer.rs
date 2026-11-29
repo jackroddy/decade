@@ -8,6 +8,7 @@ mod link;
 mod palette;
 mod pane_chrome;
 mod panes;
+mod popups;
 mod script;
 mod sidebar;
 mod state;
@@ -27,6 +28,7 @@ use input::{Action, Context, Input};
 use link::{Inbox, Link};
 use palette::Palette;
 use panes::{Buffer, Mirror, PaneView, Place};
+use popups::Popups;
 use sidebar::Sidebar;
 use state::Chrome;
 
@@ -59,6 +61,7 @@ pub fn run(class: &str, script: Option<&str>) {
         input: Input::default(),
         sidebar: Sidebar::default(),
         palette: Palette::new(),
+        popups: Popups::default(),
         clipboard: Bridge::default(),
         started: false,
         exit: None,
@@ -102,6 +105,7 @@ struct Viewer {
     input: Input,
     sidebar: Sidebar,
     palette: Palette,
+    popups: Popups,
     clipboard: Bridge,
 
     /// Whether the first frame has run.
@@ -125,7 +129,7 @@ impl Viewer {
         }
         actions.extend(input::declare(ui));
         if self.welcomed {
-            self.palette.declare(ui, &self.chrome, &self.link);
+            actions.extend(self.palette.declare(ui, &self.chrome, &self.link));
         }
         for action in actions {
             self.act(ui, action);
@@ -152,12 +156,20 @@ impl Viewer {
                     if self.welcomed {
                         chosen.extend(self.sidebar.build(ui, &self.chrome, &self.link));
                     }
-                    self.build(ui);
+                    chosen.extend(self.build(ui));
                 });
             })
             .rect;
         for action in chosen {
             self.act(ui, action);
+        }
+        if self.welcomed {
+            let zoomed = (self.mirror.as_ref())
+                .and_then(|mirror| mirror.tree.zoom)
+                .map(|pane| pane as u32);
+            for action in (self.popups).build(ui, &self.chrome, &self.link, zoomed) {
+                self.act(ui, action);
+            }
         }
         self.send_layout();
         self.focus_client(ui);
@@ -399,6 +411,28 @@ impl Viewer {
                 self.palette.open_new_workspace(ui);
                 return;
             }
+            Action::ChangeDirectory(workspace) => {
+                self.palette.open_change_directory(ui, workspace);
+                return;
+            }
+            Action::Menu(target, at) => {
+                self.popups.open_menu(ui, target, at);
+                return;
+            }
+            Action::Rename(renamed) => {
+                self.popups.rename(renamed, &self.chrome);
+                return;
+            }
+            Action::EditGroup(group) => {
+                self.sidebar.edit_group(group, &self.chrome);
+                return;
+            }
+            Action::ZoomPane(pane) => {
+                if let Some(mirror) = &mut self.mirror {
+                    mirror.tree.toggle_zoom(pane as usize);
+                }
+                return;
+            }
             Action::Focus(_)
             | Action::Move(_)
             | Action::Resize(_)
@@ -413,12 +447,15 @@ impl Viewer {
         self.link.send(message);
     }
 
-    fn build(&mut self, ui: &mut Ui) {
+    /// Builds the panes, sends the commands of their bars, and returns the
+    /// actions the viewer takes itself.
+    fn build(&mut self, ui: &mut Ui) -> Vec<Action> {
         for view in self.panes.values_mut() {
             view.place = None;
         }
+        let mut actions = Vec::new();
         let Some(mirror) = &mut self.mirror else {
-            return;
+            return actions;
         };
         let Mirror { tree, source, .. } = mirror;
         let zoomed = tree.zoom;
@@ -434,7 +471,7 @@ impl Viewer {
             };
             if part == PanePart::Bar {
                 let zoomed = zoomed == Some(pane.id);
-                sent.extend(pane_chrome::bar(ui, shown, zoomed, chrome));
+                sent.extend(pane_chrome::bar(ui, shown, zoomed, chrome, &mut actions));
                 return;
             }
             if shown.labels.is_empty()
@@ -472,6 +509,7 @@ impl Viewer {
         for message in sent {
             self.link.send(message);
         }
+        actions
     }
 
     /// Sends the tree when the person changed it.

@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 
 use una::Ui;
 
+use super::input::Action;
 use super::link::Link;
+use super::popups::Renamed;
 use super::state::Chrome;
 use crate::chrome::apps;
 use crate::chrome::menu::App;
@@ -58,20 +60,19 @@ impl Palette {
 
     /// Opens the palette at the directory browser for the directory of
     /// `workspace`.
-    // the workspace's context menu, which calls this, comes under
-    // decade-a6b3ac
-    #[allow(dead_code)]
     pub fn open_change_directory(&mut self, ui: &mut Ui, workspace: u32) {
         self.changing = Some(workspace);
         self.opened = false;
         ui.open_palette_in(&[CHANGE_DIRECTORY], "~/");
     }
 
-    /// Declares the palette's groups and commands for this frame, and
-    /// sends the command of the one that ran.
-    pub fn declare(&mut self, ui: &mut Ui, chrome: &Chrome, link: &Link) {
+    /// Declares the palette's groups and commands for this frame, sends
+    /// the command of the one that ran, and returns the actions the viewer
+    /// takes itself.
+    pub fn declare(&mut self, ui: &mut Ui, chrome: &Chrome, link: &Link) -> Vec<Action> {
+        let mut actions = Vec::new();
         let Some(workspace) = chrome.workspace() else {
-            return;
+            return actions;
         };
         let shown = workspace.id;
         ui.command_group(LAUNCH, |ui| {
@@ -108,6 +109,12 @@ impl Palette {
                 }
             });
         }
+        if ui.command("decade.rename_workspace", "Rename workspace", None) {
+            actions.push(Action::Rename(Renamed::Workspace(shown)));
+        }
+        if ui.command("decade.rename_tab", "Rename tab", None) {
+            actions.push(Action::Rename(Renamed::Tab(workspace.tab)));
+        }
         let title = format!("Close {} and its panes", workspace.name);
         ui.command_group("Close workspace", |ui| {
             if ui.command("decade.close_workspace", &title, None) {
@@ -123,6 +130,7 @@ impl Palette {
             self.opened = false;
             self.changing = None;
         }
+        actions
     }
 
     /// Declares the rows of the directory browser for the path typed in
@@ -243,12 +251,12 @@ mod tests {
         let (link, sent) = Link::pair();
         let mut ui = Ui::new();
         frame(&mut ui, 0, Vec::new(), |ui| {
-            palette.declare(ui, &chrome, &link)
+            palette.declare(ui, &chrome, &link);
         });
         open(&mut palette, &mut ui);
         for (now_ms, events) in [(10, Vec::new()), (20, vec![enter()]), (30, Vec::new())] {
             frame(&mut ui, now_ms, events, |ui| {
-                palette.declare(ui, &chrome, &link)
+                palette.declare(ui, &chrome, &link);
             });
         }
         sent.try_iter()

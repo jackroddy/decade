@@ -7,6 +7,7 @@ use super::agents::{self, ATTENTION, DONE, WORKING};
 use super::input::Action;
 use super::link::Link;
 use super::pane_chrome::button;
+use super::popups::{Target, menu_at};
 use super::state::Chrome;
 use crate::wire::{Group, ViewerMessage, Workspace};
 
@@ -63,6 +64,16 @@ struct Frame<'a> {
 }
 
 impl Sidebar {
+    /// Opens the field for the new name of `group`, or for a new group's
+    /// name for 0.
+    pub fn edit_group(&mut self, group: u32, chrome: &Chrome) {
+        let name = (chrome.groups.iter())
+            .find(|known| known.id == group)
+            .map_or(String::new(), |known| known.name.clone());
+        self.editing = Some((group, name));
+        self.focused = false;
+    }
+
     /// Builds the sidebar, open or closed to its rail as `chrome` says,
     /// sends the commands of what was clicked or dropped on it, and returns
     /// the actions the viewer takes itself.
@@ -85,16 +96,20 @@ impl Sidebar {
             width: Length::Cells(width),
             height: Length::Fill(1),
             pad: [4, 4, 4, 4],
+            click: true,
             ..Spec::default()
         };
         let mut actions = Vec::new();
-        ui.scroll(spec, |ui| {
+        let signal = ui.scroll(spec, |ui| {
             if chrome.sidebar {
                 self.open(ui, &mut frame, &mut actions);
             } else {
                 self.rail(ui, &mut frame, &mut actions);
             }
         });
+        if signal.right_clicked && chrome.sidebar {
+            actions.push(Action::Menu(Target::Sidebar, menu_at(&signal)));
+        }
         if frame.moving {
             ui.wake_at(frame.now_ms + BREATH_STEP_MS);
         }
@@ -130,14 +145,14 @@ impl Sidebar {
             chrome.groups.iter().any(|known| known.id == group)
         };
         for id in order.iter().filter(|id| !grouped(id)) {
-            card(ui, frame, &chrome.workspaces[id]);
+            actions.extend(card(ui, frame, &chrome.workspaces[id]));
         }
         for (index, group) in chrome.groups.iter().enumerate() {
             ui.space(Length::Px(6));
-            self.header(ui, frame, group, index);
+            actions.extend(self.header(ui, frame, group, index));
             if !group.folded {
                 for id in in_group(group.id) {
-                    card(ui, frame, &chrome.workspaces[&id]);
+                    actions.extend(card(ui, frame, &chrome.workspaces[&id]));
                 }
             }
         }
@@ -157,13 +172,19 @@ impl Sidebar {
     }
 
     /// A group's header: its fold mark, its name and the counts of its
-    /// workspaces' states. A click folds or unfolds it, and a double click
-    /// renames it.
-    fn header(&mut self, ui: &mut Ui, frame: &mut Frame, group: &Group, index: usize) {
+    /// workspaces' states. A click folds or unfolds it, a double click
+    /// renames it, and a right click opens its menu.
+    fn header(
+        &mut self,
+        ui: &mut Ui,
+        frame: &mut Frame,
+        group: &Group,
+        index: usize,
+    ) -> Option<Action> {
         let chrome = frame.chrome;
         if matches!(self.editing, Some((id, _)) if id == group.id) {
             ui.keyed(group.id, |ui| self.field(ui, frame, "##rename group"));
-            return;
+            return None;
         }
         let members: Vec<u32> = (chrome.order.iter().copied())
             .filter(|id| {
@@ -270,6 +291,7 @@ impl Sidebar {
             }
             _ => {}
         }
+        (signal.right_clicked).then(|| Action::Menu(Target::Group(group.id), menu_at(&signal)))
     }
 
     /// The field that takes a group's new name, or a new group's name.
@@ -311,6 +333,9 @@ impl Sidebar {
                     .link
                     .send(ViewerMessage::ShowWorkspace { workspace: id });
             }
+            if signal.right_clicked {
+                actions.push(Action::Menu(Target::Workspace(id), menu_at(&signal)));
+            }
             if signal.hovered {
                 hovered = Some((id, signal));
             }
@@ -344,8 +369,9 @@ impl Sidebar {
 
 /// A workspace's card: its name, directory and branch, and the state,
 /// message and usage of the agent it shows first. A sleeping
-/// workspace's card is its name alone.
-fn card(ui: &mut Ui, frame: &mut Frame, workspace: &Workspace) {
+/// workspace's card is its name alone. Returns the opening of its menu
+/// when it was right clicked.
+fn card(ui: &mut Ui, frame: &mut Frame, workspace: &Workspace) -> Option<Action> {
     let chrome = frame.chrome;
     let id = workspace.id;
     let current = id == chrome.showing;
@@ -377,6 +403,7 @@ fn card(ui: &mut Ui, frame: &mut Frame, workspace: &Workspace) {
         frame.moving = true;
     }
     let mut clicked = false;
+    let mut menu = None;
     ui.keyed(id, |ui| {
         let spec = Spec {
             id: ui.id("##card"),
@@ -399,6 +426,9 @@ fn card(ui: &mut Ui, frame: &mut Frame, workspace: &Workspace) {
         };
         let signal = ui.group(spec, |ui| card_lines(ui, frame, workspace, state));
         clicked = signal.clicked;
+        if signal.right_clicked {
+            menu = Some(Action::Menu(Target::Workspace(id), menu_at(&signal)));
+        }
         ui.drag(signal, Dragged::Workspace(id));
         if let Some(Dragged::Workspace(moved)) = ui.dropped::<Dragged>(signal)
             && moved != id
@@ -412,6 +442,7 @@ fn card(ui: &mut Ui, frame: &mut Frame, workspace: &Workspace) {
             .send(ViewerMessage::ShowWorkspace { workspace: id });
     }
     ui.space(Length::Px(6));
+    menu
 }
 
 /// Moves the workspace `moved` to the place of `target` in the picker's

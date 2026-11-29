@@ -1,5 +1,7 @@
-use una::{Button, Event, Flow, Length, Spec, Ui};
+use una::{Button, Event, Flow, Length, Point, Spec, Ui};
 
+use super::input::Action;
+use super::popups::{Target, menu_at};
 use super::state::Chrome;
 use crate::wire::{
     CAPTURES, INPUT, PINNED, RESTARTABLE, SCRATCH, TabPane, ViewerMessage, Workspace,
@@ -14,10 +16,18 @@ const NO_CAPTURES_ICON: char = '\u{f05df}';
 const INPUT_ICON: char = '\u{f037d}';
 const NO_INPUT_ICON: char = '\u{f037e}';
 const RESTART_ICON: char = '\u{f0450}';
+const MENU_ICON: char = '\u{f01d9}';
 
-/// Builds the tags and buttons decade adds to the bar of `pane`, and
-/// returns the commands its buttons sent.
-pub fn bar(ui: &mut Ui, pane: &TabPane, zoomed: bool, chrome: &Chrome) -> Vec<ViewerMessage> {
+/// Builds the tags and buttons decade adds to the bar of `pane`, returns
+/// the commands its buttons sent, and pushes the opening of the pane's
+/// menu to `actions`.
+pub fn bar(
+    ui: &mut Ui,
+    pane: &TabPane,
+    zoomed: bool,
+    chrome: &Chrome,
+    actions: &mut Vec<Action>,
+) -> Vec<ViewerMessage> {
     let now = ui.now_ms();
     let flag = |bit: u32| pane.flags & bit != 0;
     let mut tags = Vec::new();
@@ -44,13 +54,15 @@ pub fn bar(ui: &mut Ui, pane: &TabPane, zoomed: bool, chrome: &Chrome) -> Vec<Vi
         }
     }
     let spec = Spec {
+        id: ui.id("##decade bar"),
         flow: Flow::Row,
         width: Length::Children,
         height: Length::Children,
+        click: true,
         ..Spec::default()
     };
     let mut sent = Vec::new();
-    ui.group(spec, |ui| {
+    let tags_signal = ui.group(spec, |ui| {
         for tag in &tags {
             ui.label(tag);
             ui.space(Length::Cells(1));
@@ -94,7 +106,19 @@ pub fn bar(ui: &mut Ui, pane: &TabPane, zoomed: bool, chrome: &Chrome) -> Vec<Vi
                 });
             }
         }
+        let signal = ui.icon_button(ui.id("##menu"), MENU_ICON);
+        ui.tooltip(signal, "Open the pane's menu");
+        if signal.clicked {
+            let at = Point {
+                x: signal.rect.x,
+                y: signal.rect.bottom(),
+            };
+            actions.push(Action::Menu(Target::Pane(pane.id), at));
+        }
     });
+    if tags_signal.right_clicked {
+        actions.push(Action::Menu(Target::Pane(pane.id), menu_at(&tags_signal)));
+    }
     sent
 }
 
@@ -167,8 +191,6 @@ pub fn close_clicked(events: &[Event]) -> bool {
     // alike. a click on the x comes with a left-button release in
     // the same build, and the command runs on a key or in the
     // build after a palette click
-    // TODO: drop this once una lets decade leave `pane.close`
-    //       out (una-a39472)
     events.iter().any(|event| {
         matches!(
             event,
@@ -220,7 +242,7 @@ mod tests {
         let texts = frames::frame(ui, now_ms, events, |ui| {
             ui.panes(&mut tree, |ui, _, part| {
                 if part == PanePart::Bar {
-                    sent.extend(bar(ui, shown, true, chrome));
+                    sent.extend(bar(ui, shown, true, chrome, &mut Vec::new()));
                 }
             });
         });

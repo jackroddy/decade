@@ -1,7 +1,8 @@
-use una::{Button, Chord, Direction, Event, KeyEvent, Ui};
+use una::{Button, Chord, Direction, Event, KeyEvent, Point, Ui};
 
 use super::link::Link;
 use super::panes::Place;
+use super::popups::{Renamed, Target};
 use crate::wire::{self, BTN_LEFT, BTN_RIGHT, Scroll, ViewerMessage};
 
 const BTN_MIDDLE: u32 = 0x112;
@@ -30,6 +31,18 @@ pub enum Action {
 
     /// Opens the palette at the directory browser for a new workspace.
     NewWorkspace,
+
+    /// Opens the context menu for what a right click landed on, at a point.
+    Menu(Target, Point),
+    Rename(Renamed),
+    ZoomPane(u32),
+
+    /// Opens the palette at the directory browser for a workspace's directory.
+    ChangeDirectory(u32),
+
+    /// Opens the sidebar's field for a group's new name, or for a new
+    /// group's name for 0.
+    EditGroup(u32),
 }
 
 /// decade's commands, with the chord each has unless una's settings give it another.
