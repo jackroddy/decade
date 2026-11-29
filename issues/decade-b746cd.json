@@ -3,7 +3,7 @@
   "title": "The workspace picker is composed from una boxes in the viewer",
   "body": "The workspace picker is about 470 lines in `decade/src/chrome/picker.rs`. It opens on Super+Tab. It is a grid of workspace tiles with keyboard and pointer selection. Tiles reorder by dragging.\n\n## Proposal\n\nThe viewer composes the picker from una boxes.\n\n- The grid and each tile are boxes decade builds. Arrow keys and clicks move the selection. Enter switches to the selected workspace.\n- Each tile draws its workspace's split as boxes and shows no client pixels. Each pane's name is in una's text at full size. Jack decided this on 2026-11-28 in decade-68a4bf. Today's thumbnails are client windows scaled down.\n- A tile reorders by `Ui::drag`. The payload is the workspace.\n- Switching or reordering becomes a command to the server over the viewer socket (decade-e8cac9).\n\n## Done when\n\nThe una viewer shows the picker on Super+Tab. Each tile shows its workspace's split with pane names and no client pixels. Selecting, switching and reordering work by keys and pointer and reach the server as commands.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -15,13 +15,13 @@
   ],
   "related": [],
   "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T06:32:09.026798782Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:52:02.871699675Z",
-  "updated_at": "2026-11-29T06:19:45.114752239Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T06:19:45.127841134Z",
+  "closed_at": "2026-11-29T06:19:45.127841134Z",
+  "close_reason": "Landed in 1593160. The note on the commit lists the choices on keys and pointer.",
+  "resolution": "done",
   "notes": [
     {
       "id": "2ea90d94",
@@ -37,6 +37,9 @@
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "1593160",
+      "branch": "una"
+    }
   }
 }
