@@ -20,7 +20,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-29T03:55:52.745781906Z",
-  "updated_at": "2026-11-29T05:16:40.563022079Z",
+  "updated_at": "2026-11-29T05:42:16.014807858Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -33,6 +33,14 @@
       "commit": "f85ebe9",
       "branch": "una",
       "edited_at": "2026-11-29T05:16:40.563021499Z"
+    },
+    {
+      "id": "95a77f28",
+      "at": "2026-11-29T05:42:16.014806958Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The viewer side for the viewer step landed in f5c47c1. `Chrome` in `decade/src/viewer/state.rs` keeps every chrome state message, with each message replacing what it describes. It holds the workspaces, groups, order, tabs, titles, agents, points, recordings, driven pane, consent, settings, sidebar and `showing`. `Aged` records when a message with ages arrived, so a widget can count each age on from then. `Chrome::next_needing` picks the workspace for Super+A.\n\nThe viewer drops a `tab` whose `seen` is older than its newest `layout` for that tab. It rebuilds the shown tab's `PaneTree` whenever the server's `tab` for it changes. It sends `layout` when focus, zoom, a ratio, the tree or a shown pane tab differs from the server's copy. That comparison also covers the focus and pane tab changes that una-670c05 says `PanesSignal::changed` misses.\n\nCommands sent today: `layout`, `close_pane`, `new_pane`, `new_pane_tab`, `new_tab`, `show_tab`, `show_workspace`, `sidebar` and `chord`. The rest wait for the widgets under decade-abadd8. The issue stays open until those widgets draw the chrome from this state.",
+      "commit": "0352a3b",
+      "branch": "una"
     }
   ],
   "stamps": {
