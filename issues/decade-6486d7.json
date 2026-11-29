@@ -3,7 +3,7 @@
   "title": "The server composites each pane's client into one dmabuf and sends it to the viewer",
   "body": "Today the server composites the chrome and every client into one dmabuf per frame with smithay's `GlesRenderer`, in `decade/src/server/compositor/render.rs`. It sends that dmabuf to a viewer with the `buffer` and `frame` messages of `docs/viewer.md`. Under decade-ecc356 the viewer draws the chrome, and the server sends only what each pane's client draws.\n\n## Proposal\n\n- The server renders each pane's client into its own dmabuf, at the pane's size in pixels. The client's popups and subsurfaces go into the same dmabuf. smithay keeps handling them as it does today.\n- The server draws no chrome.\n- A pane is rendered again only when its client commits or the pane changes size.\n- The server allocates each dmabuf in a format and modifier the viewer listed in `formats`.\n- The server sends each pane's dmabuf to the viewer, tagged with the pane, over the viewer socket.\n\nA client's buffer drawn at one texel per pixel comes out one level off in some columns today (decade-d19431). Each pane's composite is drawn at one texel per pixel. That bug lands in every pane until it is fixed.\n\n## Out of scope\n\n- Passing each client's buffer straight through to the host, with no composite in decade. It can follow later.\n- The drag ghost and the workspace picker. Today both show a client's window scaled down. Under decade-ecc356 una draws the ghost with no pixels. Jack decided in decade-68a4bf that each picker tile draws its workspace's layout with no client pixels.\n\n## Done when\n\nThe server renders each pane's client and its popups into a dmabuf of its own at the pane's size. It sends that dmabuf over the viewer socket's version 2 (decade-e8cac9) and renders no chrome. A pane whose client has not committed is not rendered again.",
   "type": "feature",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "labels": [
     "decade"
@@ -14,19 +14,22 @@
   ],
   "related": [],
   "assignee": "Jack Roddy/efe3120d",
-  "lease_expires": "2026-11-29T05:09:22.947745841Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:35.22780907Z",
-  "updated_at": "2026-11-29T04:54:22.947745841Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-11-29T05:15:01.032024942Z",
+  "closed_at": "2026-11-29T05:15:01.032024942Z",
+  "close_reason": "f85ebe9 renders each pane's client and its popups into a dmabuf of its own, at the pane's client size, from one pool per pane and viewer. It follows the pacing and frame callback rules of `docs/viewer.md`, speaks version 2 and draws no chrome. `draw.rs`, `text.rs` and `rounded.frag` went in the same commit. 86558b0 refuses a version 1 viewer with `error`.",
+  "resolution": "done",
   "notes": [],
   "stamps": {
     "created": {
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "f85ebe9",
+      "branch": "una"
+    }
   }
 }
