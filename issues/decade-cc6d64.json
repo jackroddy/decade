@@ -20,7 +20,7 @@
   "lease_expires": "2026-11-29T06:35:54.194758741Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:52:17.031291518Z",
-  "updated_at": "2026-11-29T06:20:54.194758741Z",
+  "updated_at": "2026-11-29T06:31:28.667015149Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -31,6 +31,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "What still reads `decade/src/chrome/` and `decade-ui` after 1593160. Each needs a new home before the deletion.\n\n- `decade/src/viewer/palette.rs` uses `chrome::apps` and `chrome::menu::App` for the Launch group.\n- `decade/src/server/compositor/screenshot.rs` builds `decade_ui::overlay::Dialog` from `chrome::prompt` to get the question and detail it sends in `consent`. The viewer keeps its own answer labels in `decade/src/viewer/popups.rs`, so only the wording of the question and detail is left to move.\n- `chrome::frame::Group` is the server's group type in `compositor.rs`, `compositor/groups.rs` and `save.rs`.\n- The server's layout is `decade_ui::Layout`, `Pane`, `Node`, `Axis` and `CellRect`, in `workspace.rs`, `save.rs`, `compositor.rs`, `compositor/commands.rs` and `compositor/sync.rs`. `main.rs` sets `decade_ui::palette`.\n- `chrome::settings` and `chrome::panel` are dead. The server reads its settings from `decade/src/server/settings.rs` since 88a2212. `chrome::context_menu`, `chrome::rename` and `chrome::picker` have no callers since 4874199 and 1593160.",
       "commit": "1593160",
+      "branch": "una"
+    },
+    {
+      "id": "3b610de9",
+      "at": "2026-11-29T06:31:28.667014519Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "What 354ee89 and 950f2fa changed.\n\n- `decade/src/server/layout.rs` holds the server's own tree. It has `CellRect`, `Axis`, `Node`, `Pane`, `Tab` and `Layout`. It keeps the arithmetic the server calls. That is arranging panes over cells, `add_beside`, `remove`, `resize_to`, `set_root` and zoom. Drags, drops, hit testing and drawing stayed out, because the viewer does them.\n- The server no longer sets marks on its panes. The viewer builds each pane's buttons, tags and placeholder from the flags in the `tab` record.\n- `Group` moved into `decade/src/server/compositor/groups.rs`.\n- The consent wording moved into `decade/src/server/compositor/consent.rs` as plain strings. `answer_screenshot` takes a `wire::Answer`. The answer labels stay in `decade/src/viewer/popups.rs`.\n- The desktop entry reader for the Launch group moved into `decade/src/viewer/apps.rs`.\n- `main.rs` no longer reads the Omarchy theme. una's own theme colours the viewer.\n- `save.rs` writes the layout through its own `SavedNode`, so the new tree left the file as it was. 950f2fa bumps the file to version 10 anyway. The new version saves the grid the panes were last sized on, as decade-9e9783 decided. decade-afd972 had left that to this issue. The test `the_grid_reads_back_and_a_version_9_file_reads_with_none` reads a version 9 file.\n- crates.io has no `decade-ui`, and its changelog has no release heading. The crate was never published, so nothing needs yanking.\n\nThe `decade-ui` label. decade-e2a59b and decade-afd972 are open and carry it. The code decade-e2a59b is about now lives in `decade/src/server/layout.rs`, so its label should be `decade` alone. decade-afd972 changes nothing in the crate any more. decade-ecc356 and this issue deleted the crate and can keep the label. Once those are settled, nobody needs to use the label again. Closed issues keep it as history.\n\nThe wording `CLAUDE.md` needs without the crate is a note on decade-3e3407.",
+      "commit": "950f2fa",
       "branch": "una"
     }
   ],
