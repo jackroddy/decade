@@ -1,0 +1,28 @@
+{
+  "id": "decade-b25dbb",
+  "title": "A window opened in one workspace lands in another workspace's empty pane that once held its app id",
+  "body": "When a new toplevel commits, the compositor places it in `compositor.rs` around line 1555. If no scratch pane is expecting the window's pid, it searches every awake workspace in order and calls `Tab::place` on each tab. Only when that finds nothing does it ask `launched_from` which workspace started the process.\n\n`Tab::place` in `workspace.rs` (around line 277) ends with a rule that takes any empty pane whose remembered `info.app_id` equals the new window's app id. The rule does not check `info.pinned`, the pane's workspace, or whether the pane is a scratch pane. `add_client` records `info.app_id` for every window that lands in a pane. Nothing clears it when the window goes, so an empty pane keeps the app id of the last window it held. `save.rs` saves the field and restores it after a restart. A scratch pane is never pruned when empty, so it keeps matching for as long as it exists.\n\n## Reproduction\n\n1. In workspace A, `scratch.open` a GUI program with `terminal` false. Its window lands in A's scratch pane. Close it.\n2. In workspace B, start the same program from a terminal or an editor.\n3. The window opens in A's scratch pane, not in B. Closing it there empties the pane again, so the next start in B lands in A too.\n\nSeen with `falx-gui`, started by `:FalxView` in neovim in another workspace, after an agent had run a debug build of it in a scratch pane.\n\n## Proposal\n\nJack's lean: decade should not place a window automatically on the strength of its app id at all. A window goes where it was launched from, through `launched_from`, unless a pane is waiting for that exact process, as `scratch.open` does through its pid. The app-id rule in `Tab::place` goes, along with the `info.app_id` it reads.\n\n## Open\n\n- What else depends on the app-id rule? The test near `workspace.rs:1368` describes it as \"a pinned transient pane waits for its client's app_id\". That case needs another way to find its window, or a decision to drop it.\n- Whether `info.app_id` in saved state is still needed for anything once the rule goes.",
+  "type": "bug",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T20:27:31.081786294Z",
+  "updated_at": "2026-11-30T20:27:31.081786294Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
