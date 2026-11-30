@@ -1,0 +1,30 @@
+{
+  "id": "decade-713322",
+  "title": "Programs in panes get no input method",
+  "body": "decade's server offers no text-input protocol, so a program in a pane cannot use the host's input method. On Hyprland with fcitx5 running, ghostty made 854 `zwp_text_input_v3` requests in a short typing session. In a decade pane, in the same session, it made none.\n\nA held key also arrives differently. On Hyprland, ghostty receives a release and a press every 20 ms that both carry the original press's time, so the repeat is timed outside ghostty. In a decade pane, ghostty receives one press and one release and repeats on its own timer. The viewer drops the host's repeats in `Input::host_key` (`decade/src/viewer/input.rs`).\n\n## Open\n\n- We have not confirmed that the release and press pairs come from fcitx5. Hyprland did not repeat a held key for a `wtype` virtual keyboard, which points to the input method, but no one has checked with fcitx5 stopped.\n- How an input method reaches a program in a pane. Either the server offers `zwp_text_input_v3` and relays to the host's input method through the viewer, or it runs an input method of its own.",
+  "type": "bug",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-0d659a",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T21:57:51.453547272Z",
+  "updated_at": "2026-11-30T21:57:51.453547272Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
