@@ -237,7 +237,12 @@ impl Viewer {
                 eprintln!("decade: {message}");
                 self.exit.get_or_insert(1);
             }
-            ServerMessage::Welcome { .. } => self.welcomed = true,
+            ServerMessage::Welcome { .. } => {
+                self.welcomed = true;
+                if let Some(repeat) = ui.key_repeat() {
+                    self.link.send(input::repeat_message(Some(repeat)));
+                }
+            }
             ServerMessage::Error { message } => {
                 eprintln!("decade: the server reported an error: {message}");
                 self.exit.get_or_insert(1);

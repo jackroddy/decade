@@ -679,7 +679,8 @@ the server.
 `repeat(rate: u32, delay: u32)`
 : The host's key repeat. `rate` is the keys a second once a key has been
   down `delay` milliseconds. A `rate` of 0 means no repeat. The viewer sends
-  it after `welcome` and whenever the host changes it. The server repeats at
+  it after `welcome` when una has the host's values, and whenever the host
+  changes them. The server repeats at
   the newest values any viewer sent. Until one arrives, it repeats at 25 a
   second after 200 milliseconds. Where `config.toml` sets `repeat_rate` or
   `repeat_delay`, the server gives clients that value in place of the

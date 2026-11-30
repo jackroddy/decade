@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use una::{Button, Chord, Direction, Event, KeyEvent, Point, ScrollSource, Ui};
+use una::{Button, Chord, Direction, Event, KeyEvent, KeyRepeat, Point, ScrollSource, Ui};
 
 use super::link::Link;
 use super::panes::Place;
@@ -369,6 +369,10 @@ impl Input {
                 });
                 Routed::default()
             }
+            &Event::KeyRepeat(repeat) => {
+                link.send(repeat_message(repeat));
+                Routed::default()
+            }
             Event::Focus(false) => {
                 self.forwarded.clear();
                 self.held_back.clear();
@@ -556,6 +560,18 @@ impl Input {
                 inverted,
             }));
         }
+    }
+}
+
+/// The `repeat` message for the host's key repeat, with a rate of 0 when
+/// the host repeats no keys.
+pub fn repeat_message(repeat: Option<KeyRepeat>) -> ViewerMessage {
+    match repeat {
+        Some(repeat) => ViewerMessage::Repeat {
+            rate: repeat.rate,
+            delay: repeat.delay_ms,
+        },
+        None => ViewerMessage::Repeat { rate: 0, delay: 0 },
     }
 }
 
@@ -751,6 +767,32 @@ mod tests {
         frame(&mut input, &[], &events, &link);
         let sent = drain(&messages);
         assert!(sent[1].contains("keycode: 42, pressed: false"));
+    }
+
+    #[test]
+    fn the_hosts_key_repeat_goes_as_repeat_and_no_repeat_as_a_rate_of_zero() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let places = [];
+        let repeat = KeyRepeat {
+            rate: 40,
+            delay_ms: 250,
+        };
+        input.route(
+            &Event::KeyRepeat(Some(repeat)),
+            false,
+            &context(&places),
+            &link,
+        );
+        input.route(&Event::KeyRepeat(None), false, &context(&places), &link);
+        let sent = drain(&messages);
+        assert_eq!(
+            sent,
+            [
+                "Repeat { rate: 40, delay: 250 }",
+                "Repeat { rate: 0, delay: 0 }"
+            ]
+        );
     }
 
     #[test]
