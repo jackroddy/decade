@@ -12,6 +12,9 @@ command line and what the tool writes.
 
 ### Added
 
+- A pane whose agent needs you has a steady light red outline. A
+  recording, an agent's input playing and an agent's point each pulse
+  the outline over it.
 - `repeat_rate` and `repeat_delay` keys in `config.toml`. Each one that
   is set replaces the host's value for every program in a pane. A key
   left out keeps the host's value. The viewer forwards the host's values

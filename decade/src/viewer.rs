@@ -58,6 +58,7 @@ pub fn run(class: &str, script: Option<&str>) {
         window: None,
         cells: None,
         mirror: None,
+        tree_changed: false,
         serial: 0,
         serials: HashMap::new(),
         panes: HashMap::new(),
@@ -100,6 +101,9 @@ struct Viewer {
     /// The shown tab's tree.
     mirror: Option<Mirror>,
 
+    /// Whether the person changed the tree in this frame.
+    tree_changed: bool,
+
     /// The serial of the newest `layout`.
     serial: u32,
 
@@ -124,6 +128,7 @@ impl Viewer {
             self.started = true;
             ui.inhibit_shortcuts(true);
             ui.set_pane_modifier(Modifier::Ctrl);
+            ui.set_pane_close_command(false);
         }
         let injected = self.take_inbox(ui);
         self.sync_mirror();
@@ -398,6 +403,7 @@ impl Viewer {
                 && let Some(mirror) = &mut self.mirror
             {
                 mirror.tree.focused = pane as usize;
+                self.tree_changed = true;
             }
         }
         actions
@@ -465,6 +471,7 @@ impl Viewer {
             Action::ZoomPane(pane) => {
                 if let Some(mirror) = &mut self.mirror {
                     mirror.tree.toggle_zoom(pane as usize);
+                    self.tree_changed = true;
                 }
                 return;
             }
@@ -475,6 +482,7 @@ impl Viewer {
             | Action::StepPaneTab(_) => {
                 if let Some(mirror) = &mut self.mirror {
                     change_tree(&mut mirror.tree, action);
+                    self.tree_changed = true;
                 }
                 return;
             }
@@ -495,6 +503,11 @@ impl Viewer {
         let Mirror { tree, source, .. } = mirror;
         let zoomed = tree.zoom;
         let (panes, chrome) = (&mut self.panes, &self.chrome);
+        for pane in &source.panes {
+            if let Some(mark) = pane_chrome::mark(ui, pane.id, chrome) {
+                ui.mark_pane(pane.id as usize, mark);
+            }
+        }
         let mut sent = Vec::new();
         let signal = ui.panes(tree, |ui, pane, part| {
             let Some(shown) = source
@@ -532,11 +545,10 @@ impl Viewer {
                 focused: shown.signal.focused,
             });
         });
-        if let Some(pane) = signal.close
-            && pane_chrome::close_clicked(ui.events())
-        {
+        if let Some(pane) = signal.close {
             sent.push(ViewerMessage::ClosePane { pane: pane as u32 });
         }
+        self.tree_changed |= signal.changed;
         for message in sent {
             self.link.send(message);
         }
@@ -545,6 +557,9 @@ impl Viewer {
 
     /// Sends the tree when the person changed it.
     fn send_layout(&mut self) {
+        if !std::mem::take(&mut self.tree_changed) {
+            return;
+        }
         let Some(mirror) = &mut self.mirror else {
             return;
         };

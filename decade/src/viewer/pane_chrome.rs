@@ -1,4 +1,4 @@
-use una::{Button, Event, Flow, Length, Point, Spec, Ui};
+use una::{Flow, Length, Mark, Point, Spec, Ui};
 
 use super::input::Action;
 use super::popups::{Target, menu_at};
@@ -185,31 +185,32 @@ fn clock(ms: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// Whether a `PanesSignal::close` in a build with `events` came from the x on a pane's bar.
-pub fn close_clicked(events: &[Event]) -> bool {
-    // una reports a click on the x and the `pane.close` command
-    // alike. a click on the x comes with a left-button release in
-    // the same build, and the command runs on a key or in the
-    // build after a palette click
-    events.iter().any(|event| {
-        matches!(
-            event,
-            Event::PointerButton {
-                button: Button::Left,
-                pressed: false,
-                ..
-            }
-        )
-    })
+/// The mark una draws on the outline of `pane`, the most urgent one
+/// when several apply: a recording, then an agent's input playing, then
+/// an agent's point, then an agent needing attention.
+pub fn mark(ui: &Ui, pane: u32, chrome: &Chrome) -> Option<Mark> {
+    let palette = ui.palette();
+    let (color, pulse) = if chrome.recording(pane, ui.now_ms()).is_some() {
+        (palette.red, true)
+    } else if chrome.driven_label(pane).is_some() {
+        (palette.yellow, true)
+    } else if chrome.pointed(pane) {
+        (palette.magenta, true)
+    } else if chrome.needs_attention(pane) {
+        (palette.light_red, false)
+    } else {
+        return None;
+    };
+    Some(Mark { color, pulse })
 }
 
 #[cfg(test)]
 mod tests {
-    use una::{CellRect, Modifier, Mods, PanePart, PaneTree};
+    use una::{CellRect, Event, Modifier, Mods, PanePart, PaneTree};
 
     use super::super::frames::{self, Text, click, find};
     use super::*;
-    use crate::wire::{Recording, ServerMessage};
+    use crate::wire::{Agent, Recording, ServerMessage};
 
     fn pane(flags: u32) -> TabPane {
         TabPane {
@@ -288,16 +289,58 @@ mod tests {
     }
 
     #[test]
-    fn only_a_left_release_counts_as_a_click_on_the_x() {
-        let release = |button, pressed| Event::PointerButton {
-            button,
-            pressed,
-            at: (0.0, 0.0),
-            time_ms: 0,
+    fn a_pane_shows_its_most_urgent_mark_and_only_attention_holds_still() {
+        let ui = Ui::new();
+        let palette = ui.palette().clone();
+        let mut chrome = Chrome::default();
+        assert_eq!(mark(&ui, 1, &chrome), None);
+        let agent = Agent {
+            name: "coax".to_string(),
+            pane: 1,
+            state: 4,
+            dim: 0,
+            age: 0,
+            message: String::new(),
+            model: String::new(),
+            context_used: 0,
+            context_limit: 0,
+            tokens_in: 0,
+            tokens_out: 0,
+            subagents: Vec::new(),
         };
-        assert!(close_clicked(&[release(Button::Left, false)]));
-        assert!(!close_clicked(&[release(Button::Left, true)]));
-        assert!(!close_clicked(&[release(Button::Right, false)]));
-        assert!(!close_clicked(&[]));
+        let agents = ServerMessage::Agents {
+            workspace: 1,
+            agents: vec![agent],
+        };
+        chrome.apply(agents, 0);
+        let steady = |color| {
+            Some(Mark {
+                color,
+                pulse: false,
+            })
+        };
+        let pulsing = |color| Some(Mark { color, pulse: true });
+        assert_eq!(mark(&ui, 1, &chrome), steady(palette.light_red));
+        let point = ServerMessage::Point {
+            workspace: 1,
+            pane: 1,
+            age: 0,
+            note: String::new(),
+        };
+        chrome.apply(point, 0);
+        assert_eq!(mark(&ui, 1, &chrome), pulsing(palette.magenta));
+        let driven = ServerMessage::Driven {
+            pane: 1,
+            age: 0,
+            label: "agent input".to_string(),
+        };
+        chrome.apply(driven, 0);
+        assert_eq!(mark(&ui, 1, &chrome), pulsing(palette.yellow));
+        let recordings = ServerMessage::Recordings {
+            recordings: vec![Recording { pane: 1, age: 0 }],
+        };
+        chrome.apply(recordings, 0);
+        assert_eq!(mark(&ui, 1, &chrome), pulsing(palette.red));
+        assert_eq!(mark(&ui, 2, &chrome), None);
     }
 }

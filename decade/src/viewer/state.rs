@@ -142,6 +142,18 @@ impl Chrome {
             .map(|(_, note)| note.as_str())
     }
 
+    /// Whether an agent points at `pane`.
+    pub fn pointed(&self, pane: u32) -> bool {
+        pane != 0 && (self.points.values()).any(|point| point.value.0 == pane)
+    }
+
+    /// Whether a live agent in `pane` needs attention.
+    pub fn needs_attention(&self, pane: u32) -> bool {
+        (self.agents.values())
+            .flat_map(|agents| &agents.value)
+            .any(|agent| agent.pane == pane && agents::live_state(agent) == agents::ATTENTION)
+    }
+
     /// The milliseconds an agent has recorded `pane` for at `now_ms`, while it does.
     pub fn recording(&self, pane: u32, now_ms: u64) -> Option<u64> {
         let since = now_ms.saturating_sub(self.recordings.at_ms);
