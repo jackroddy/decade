@@ -1,0 +1,30 @@
+{
+  "id": "decade-afd64b",
+  "title": "Keys a viewer script types after a scripted chord do not reach any pane",
+  "body": "`decade --script FILE` plays each `key` and `type` step into the viewer's own routing in `decade/src/viewer/input.rs`. The steps are parsed in `decade/src/viewer/script.rs`.\n\nAt 4715355 a script ran on the headless output with these steps. It pressed `key super+shift+enter`, waited 4 seconds, then played `type echo hello` and `key Return`. The capture showed the new pane focused, with its prompt still empty. The same `type` and `key Return` steps with no chord before them reached the shell in a one-pane workspace. The left pane's prompt stayed empty too.\n\nNobody has found the cause. Two places to look are `Input::held_back`, which keeps a played chord's keys back until their release, and whether the server's focused pane matches the viewer's after `new_pane`. Until this is fixed, a headless check cannot type into a pane after a scripted chord.",
+  "type": "bug",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T02:47:46.848380369Z",
+  "updated_at": "2026-11-30T02:47:46.848380369Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "08f9aa8",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
