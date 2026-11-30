@@ -1,0 +1,28 @@
+{
+  "id": "decade-2670bf",
+  "title": "A pane focused by a chord or by the pointer gets no keys until it is clicked",
+  "body": "decade's server owns which pane is focused, in each tab's `tree.focused`. The viewer mirrors it. una sends a key only to the box that has una's own focus. Each pane is a raw-key una `Surface`. `Viewer::focus_client` in `decade/src/viewer.rs` moves una's focus onto the focused pane's box each frame. It holds back while `ui.overlay_open()` or `ui.typing()` is true. That keeps it from taking focus from the rename field or the palette.\n\nuna commit 56f2aa0 made `Ui::typing` true for a raw-key box. decade commit c497ca2 marked every pane raw. Since then `ui.typing()` is true whenever a pane has una's focus. `focus_client` therefore never moves it. A focus chord or focus-follows-pointer changes the pane focus. una's focus stays on the old pane. `Viewer::route` takes keys only from the focused pane's box. Keys reach no pane until a click moves una's focus.\n\nA `key` message on the viewer socket names no pane. The server sends each key to its own focused client. Which box has una's focus does not choose the pane. It only decides whether `Ui::take_keys` hands the key over.\n\n## Proposal\n\nJack wants pane focus to come from one state, the server's `tree.focused`. una-5f6d31 in una's foam lets an app take every key that no box takes, raw. Once it lands, the viewer turns that on, marks its pane surfaces to take no focus, and sends those keys up. `focus_client` goes. una's focus then means only that a una widget holds the keyboard.\n\n## Done when\n\nA pane focused by Super+h, j, k or l, or by focus-follows-pointer, gets the next key typed. Typing in the rename field or the palette still goes to that widget. `focus_client` is gone.",
+  "type": "bug",
+  "status": "open",
+  "priority": 1,
+  "labels": [],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T03:10:41.848811043Z",
+  "updated_at": "2026-11-30T03:10:41.848811043Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "f8b9ede",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
