@@ -1,0 +1,30 @@
+{
+  "id": "decade-de3fc2",
+  "title": "decade offers wp_presentation and the host's refresh rate to pane clients",
+  "body": "decade's server tells the programs in its panes little about display timing. Its `wl_output` mode reports a refresh of `REFRESH_MILLIHERTZ`, a constant 60 000 in `decade/src/server/compositor.rs`, whatever the host monitor runs at. It offers no `wp_presentation`, so a client never learns when a frame reached the screen or how long a refresh lasts. A client sees a frame callback only after the viewer's next frame is shown on the host, when the viewer sends `Ready` for that pane.\n\nOn Hyprland, ghostty binds `wp_presentation` and gets a refresh period of 8.33 ms on a 120 Hz monitor. In a decade pane it has nothing but the 60 Hz `wl_output` and draws on a 16.7 ms grid (decade-29821d).\n\n## Proposal\n\n- The viewer reports the host output's refresh rate to the server, and the server's `wl_output` mode carries it. A window that moves to another monitor updates it.\n- The server offers `wp_presentation`. Each feedback carries the time the host showed the viewer frame holding that buffer, and the host's refresh period. The viewer would get those times from the host through `wp_presentation` on its own surfaces, which needs una to ask for them.\n\n## Open\n\n- Whether `wp_fifo_v1` and explicit sync are needed as well for ghostty to pace like it does natively. The reference host bench can answer this by adding one protocol at a time.\n- Whether the server's frame callbacks should keep waiting on the viewer's `Ready`, or follow the host's vblank directly.",
+  "type": "feature",
+  "status": "open",
+  "priority": 1,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-0d659a",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T21:57:46.483496963Z",
+  "updated_at": "2026-11-30T21:57:46.483496963Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
