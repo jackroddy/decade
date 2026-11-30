@@ -183,7 +183,6 @@ impl Viewer {
         self.focus_client(ui);
         self.send_window(ui, root);
         if self.welcomed {
-            self.send_ready();
             self.clipboard.watch_host(ui, &self.link);
         }
         if self.exit.is_some() {
@@ -359,6 +358,7 @@ impl Viewer {
                 surface.set_raw_keys(true);
                 view.surface = Some(surface);
                 view.size = (0, 0);
+                view.ask_ready(id, &self.link);
             }
         }
         (self.panes).retain(|_, view| view.surface.is_some() || !view.buffers.is_empty());
@@ -625,16 +625,6 @@ impl Viewer {
                 .map(|&(format, modifier)| wire::Format { format, modifier })
                 .collect();
             self.link.send(ViewerMessage::Formats { formats });
-        }
-    }
-
-    // una gives an app-drawn pane no frame callback of its own, so each
-    // build stands in for one
-    fn send_ready(&self) {
-        for (&pane, view) in &self.panes {
-            if view.surface.is_some() {
-                self.link.send(ViewerMessage::Ready { pane });
-            }
         }
     }
 }

@@ -250,9 +250,11 @@ pane from that viewer and the pane has changed since that viewer's last
 frame of it. A pane changes when its client commits or when the pane
 changes size. With no viewer attached, the server renders nothing.
 
-una gives an app-drawn pane no pacing signal of its own yet. Until it
-does, the viewer sends `ready` for every pane it shows each time its window
-gets a frame callback from the host.
+The viewer sends `ready` for a pane when the host asks for that pane's
+next frame. una reports that through `Surface::on_frame`. The viewer asks
+for it when it first shows the pane and again with each `frame` of the
+pane. A pane the host does not draw, such as one in a hidden window, gets
+no `ready`.
 
 ### Frame callbacks to clients
 
@@ -993,8 +995,8 @@ makes.
   moves the pointer itself after a chord focuses a pane.
 - The server sends no frame for a pane without a `ready` for it, even the
   first. Version 1 sent one after the first `formats`.
-- Until una gives a pane its own pacing, the viewer sends `ready` for every
-  pane it shows on each of its window's frame callbacks.
+- The viewer sends `ready` for a pane on that pane's own frame signal from
+  una, `Surface::on_frame`.
 - A client gets frame callbacks after a `ready` for its pane from any
   viewer. A client that no viewer shows gets none and is not rendered. The
   500 ms tick while the picker is open goes. The picker shows no client

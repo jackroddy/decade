@@ -183,8 +183,18 @@ pub fn zoom(buffer: (u32, u32), pane: (u32, u32)) -> f64 {
 }
 
 impl PaneView {
-    /// Shows buffer `id` from the next frame on, or hands it straight back to the server.
+    /// Sends `ready` for the pane once the host asks for the pane's next frame.
+    pub fn ask_ready(&mut self, pane: u32, link: &Link) {
+        if let Some(surface) = &mut self.surface {
+            let link = link.clone();
+            surface.on_frame(move || link.send(ViewerMessage::Ready { pane }));
+        }
+    }
+
+    /// Shows buffer `id` from the next frame on, or hands it straight back
+    /// to the server, and asks for the pane's next `ready`.
     pub fn present(&mut self, pane: u32, id: u32, link: &Link) {
+        self.ask_ready(pane, link);
         let release = ViewerMessage::Release {
             pane,
             id,
