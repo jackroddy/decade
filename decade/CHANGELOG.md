@@ -215,6 +215,12 @@ command line and what the tool writes.
 
 ### Changed
 
+- decade's output runs at the refresh rate of the host output that the
+  viewer's window shows on, in place of a fixed 60 Hz. The viewer sends
+  that rate in the new `refresh` message. Every window and popup in a
+  pane gets `wl_surface.enter` for decade's output. Without both,
+  ghostty drew at 60 Hz in a pane on a 120 Hz monitor, and the repeats
+  of a held key came out uneven.
 - The viewer socket speaks version 2 of `docs/viewer.md`. The server
   refuses a viewer that offers version 1. The server renders each pane's
   client and its popups into a buffer of its own, at the pane's size,

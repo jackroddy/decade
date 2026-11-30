@@ -699,6 +699,13 @@ the server.
   `repeat_delay`, the server gives clients that value in place of the
   viewer's.
 
+`refresh(millihertz: u32)`
+: The refresh rate of the host output the viewer's window shows on, in
+  millihertz. When the window shows on several outputs, it is the highest
+  of their rates. The viewer sends it after `welcome` once una knows the
+  output, and whenever the rate changes. The server's output takes the
+  newest rate any viewer sent. Until one arrives, the rate is 60 Hz.
+
 `key`, `keys`, `keys_released` and `repeat` keep their version 1 layout.
 
 ### Pointer
@@ -855,6 +862,7 @@ window. The server routed that input.
 | `workspaces` | gone. `workspace`, `workspace_closed` and `order` carry the workspaces. |
 | `showing` | unchanged. It now ends the chrome state the server sends after `welcome`. |
 | `list`, `listing`, `close`, `error` | unchanged |
+| `refresh` | new. The server's output had a fixed 60 Hz in version 1. |
 | the server's opcode 15, which moved the host's pointer | gone. The viewer routes the pointer and moves it itself. |
 
 The chrome state messages and the commands are new. Clients that no viewer
@@ -921,6 +929,7 @@ Viewer to server:
 | 48 | `answer` |
 | 49 | `settings` |
 | 50 | `sidebar` |
+| 51 | `refresh` |
 
 Server to viewer:
 

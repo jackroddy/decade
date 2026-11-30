@@ -26,6 +26,7 @@ pub fn frame(
             large_cell: cell,
         },
         now_ms,
+        refresh_millihertz: None,
         events,
         clipboard: None,
         clipboard_types: Vec::new(),

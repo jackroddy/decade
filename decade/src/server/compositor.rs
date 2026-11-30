@@ -93,7 +93,7 @@ use input::Repeat;
 use selection::Offered;
 use viewers::{Cells, Viewer};
 
-const REFRESH_MILLIHERTZ: i32 = 60_000;
+const DEFAULT_REFRESH_MILLIHERTZ: i32 = 60_000;
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 const AGE_EVERY: Duration = Duration::from_secs(60);
@@ -125,6 +125,9 @@ pub struct State {
     output: Output,
     gpu: Gpu,
     size: Size<i32, Physical>,
+
+    /// The host's refresh rate in millihertz, from the last viewer to send one.
+    refresh: i32,
     viewers: HashMap<usize, Viewer>,
 
     /// The active viewer's cell size and pane area, which every pane is
@@ -262,6 +265,7 @@ pub fn run() {
         output,
         gpu,
         size,
+        refresh: DEFAULT_REFRESH_MILLIHERTZ,
         viewers: HashMap::new(),
         cells: DEFAULT_CELLS,
         changed: HashMap::new(),
@@ -378,7 +382,7 @@ fn dmabuf_global(gpu: &Gpu, dh: &DisplayHandle) -> DmabufState {
 fn output(dh: &DisplayHandle, size: Size<i32, Physical>, scale: f64) -> Output {
     let mode = Mode {
         size,
-        refresh: REFRESH_MILLIHERTZ,
+        refresh: DEFAULT_REFRESH_MILLIHERTZ,
     };
     let output = Output::new(
         "decade".into(),
@@ -983,10 +987,7 @@ impl State {
         }
         self.resize_layouts();
         self.output.change_current_state(
-            Some(Mode {
-                size: (width as i32, height as i32).into(),
-                refresh: REFRESH_MILLIHERTZ,
-            }),
+            Some(self.mode()),
             None,
             rescaled.then_some(Scale::Fractional(scale)),
             None,
@@ -1433,6 +1434,23 @@ impl State {
         keyboard.set_focus(self, surface, serial);
     }
 
+    /// The output's mode at the window's size and the host's refresh rate.
+    fn mode(&self) -> Mode {
+        Mode {
+            size: self.size,
+            refresh: self.refresh,
+        }
+    }
+
+    /// Gives the output the host's refresh rate.
+    fn refreshed(&mut self, millihertz: u32) {
+        self.refresh = i32::try_from(millihertz).unwrap_or(i32::MAX);
+        let mode = self.mode();
+        self.output
+            .change_current_state(Some(mode), None, None, None);
+        self.output.set_preferred(mode);
+    }
+
     fn send_scale(&self, surface: &WlSurface) {
         with_states(surface, |states| {
             with_fractional_scale(states, |fractional| {
@@ -1621,6 +1639,7 @@ impl XdgShellHandler for State {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        self.output.enter(surface.wl_surface());
         self.unplaced.push(surface);
     }
 
@@ -1662,6 +1681,7 @@ impl XdgShellHandler for State {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        self.output.enter(surface.wl_surface());
         self.place_popup(&surface, positioner);
         let _ = self.popups.track_popup(PopupKind::Xdg(surface));
     }

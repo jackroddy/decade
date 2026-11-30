@@ -277,6 +277,9 @@ pub enum ViewerMessage {
     Sidebar {
         open: bool,
     },
+    Refresh {
+        millihertz: u32,
+    },
 }
 
 /// A message from the server to a viewer.
@@ -940,6 +943,10 @@ impl ViewerMessage {
             ViewerMessage::Sidebar { open } => {
                 w.bool(open);
                 50
+            }
+            ViewerMessage::Refresh { millihertz } => {
+                w.u32(millihertz);
+                51
             }
         };
         w.finish(opcode)
@@ -1742,6 +1749,9 @@ impl Decoder {
                 side_buttons: a.bool()?,
             },
             50 => ViewerMessage::Sidebar { open: a.bool()? },
+            51 => ViewerMessage::Refresh {
+                millihertz: a.u32()?,
+            },
             _ => return Err(Error::UnknownOpcode(opcode)),
         };
         a.finish()?;
@@ -2365,6 +2375,9 @@ mod tests {
                 side_buttons: false,
             },
             ViewerMessage::Sidebar { open: false },
+            ViewerMessage::Refresh {
+                millihertz: 119_991,
+            },
         ]
     }
 
@@ -2732,10 +2745,10 @@ mod tests {
     #[test]
     fn an_unknown_opcode_is_an_error() {
         let mut decoder = Decoder::new();
-        decoder.push_bytes(&header(8, 51, 0, 0));
+        decoder.push_bytes(&header(8, 52, 0, 0));
         assert!(matches!(
             decoder.next_viewer_message(),
-            Err(Error::UnknownOpcode(51))
+            Err(Error::UnknownOpcode(52))
         ));
         for opcode in [2, 11, 15, 30, 1000] {
             let mut decoder = Decoder::new();

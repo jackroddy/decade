@@ -58,6 +58,7 @@ pub fn run(class: &str, script: Option<&str>) {
         script: script.map(|script| (script, sender, app.waker())),
         chrome: Chrome::default(),
         welcomed: false,
+        refresh: None,
         window: None,
         cells: None,
         mirror: None,
@@ -98,6 +99,9 @@ struct Viewer {
     /// The window's logical size and scale, as last sent.
     window: Option<(u32, u32, u32)>,
 
+    /// The host's refresh rate in millihertz, as last sent.
+    refresh: Option<u32>,
+
     /// The cell size and the panes' columns and rows, as last sent.
     cells: Option<(u32, u32, u32, u32)>,
 
@@ -126,6 +130,14 @@ struct Viewer {
 }
 
 impl Viewer {
+    fn send_refresh(&mut self, ui: &Ui) {
+        let refresh = ui.refresh_millihertz();
+        if let Some(millihertz) = refresh.filter(|_| refresh != self.refresh) {
+            self.link.send(ViewerMessage::Refresh { millihertz });
+            self.refresh = refresh;
+        }
+    }
+
     fn frame(&mut self, ui: &mut Ui) {
         if !self.started {
             self.started = true;
@@ -192,6 +204,7 @@ impl Viewer {
         self.send_window(ui, root);
         if self.welcomed {
             self.clipboard.watch_host(ui, &self.link);
+            self.send_refresh(ui);
         }
         if self.exit.is_some() {
             ui.close();

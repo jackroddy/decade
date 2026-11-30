@@ -366,6 +366,7 @@ impl State {
                 let keyboard = self.seat.get_keyboard().unwrap();
                 keyboard.change_repeat_info(rate, delay);
             }
+            ViewerMessage::Refresh { millihertz } => self.refreshed(millihertz),
             ViewerMessage::Chord { chord } => self.send_chord(id, chord),
             ViewerMessage::Error { message, .. } => {
                 eprintln!("decade: a viewer reported an error: {message}");
