@@ -1,0 +1,30 @@
+{
+  "id": "decade-9e69f1",
+  "title": "How does decade pass the host's facts to the programs in its panes?",
+  "body": "A program in a decade pane learns about its display only from decade's server, and the server passes on each fact about the host by code of its own. Today:\n\n- The server makes its own `wl_output`, with a mode fixed at 60 Hz (`REFRESH_MILLIHERTZ` in `server/compositor.rs`). The scale comes from the viewer.\n- The server sends no `wl_surface.enter`, so a client never learns which output it is on.\n- The server offers no `wp_presentation`, `wp_fifo_v1`, commit timing or explicit sync (decade-de3fc2).\n- The server offers no `zwp_text_input_v3`, so no input method reaches a pane (decade-713322).\n- The viewer sends the host's key repeat settings as `ViewerMessage::Repeat`, and the client repeats keys itself. On Hyprland with fcitx5, a held key arrives as compositor-timed pairs of release and press.\n- Frame pacing runs through three steps. The server sends a client its frame callbacks after the viewer's `Ready`. The viewer sends `Ready` from una's `on_frame` closure. una runs that closure on the host's callback after a painted frame.\n\nEvery fact about the host needs its own code on this path: which output a surface is on, refresh, scale, presentation timing, input method, key repeat. Each one can be left out, and the omission shows only as a program that behaves differently in a pane. decade-29821d is one: the missing enter and the fixed 60 Hz together held ghostty to a 16.7 ms grid on a 120 Hz monitor.\n\nJack frames this like the recent keyboard focus work. He prefers one mechanism that cannot produce this class of bug to state synchronized by hand, fact by fact.\n\n## Options\n\n- Mirror the host output. Each pane client sees the output the viewer window is on as its own: mode, scale, enter and leave follow the host. Each pane is a host subsurface, and the host's frame callback for that subsurface goes through to the client, with no `Ready` message and no wait on una's paint. Cost: a viewer protocol change, una presenting a pane outside its frame, and a decision on how a pane spanning two host outputs behaves. Facts with no output to hang on, such as the input method and key repeat, still need their own code.\n- Add each fact as it is found. Keep today's messages, add enter and the host's refresh now, and the other facts as they come up. The cargo test of decade-26453d and the bench of decade-6b31dc catch a regression once a fact is covered. Cost: small steps, but a fact nobody thought of stays missing until a person notices.\n- Proxy pane clients to the host. The server forwards a pane client's protocol to the host compositor for everything except placement and input, so every host fact arrives unchanged. Cost: decade stops being the compositor its clients talk to, which reaches into persistent sessions and the remote viewer, and into how a pane program reaches the host display (decade-6f9ae8).\n\nI lean to mirroring the host output. It removes the class of bug for output and timing facts, which is where both causes of decade-29821d sat, and it deletes the `Ready` loop where the other options add to it. The proxy covers more facts but changes what decade is. Adding facts one at a time is the stopgap already under way and leaves the class of bug in place.\n\n## Open\n\n- Whether the input method and key repeat fit the same mechanism, or need their own.\n- What a pane client sees when the viewer window spans two host outputs.",
+  "type": "decision",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-0d659a",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T22:15:56.190286453Z",
+  "updated_at": "2026-11-30T22:15:56.190286453Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
