@@ -7,13 +7,13 @@ use serde::{Deserialize, Serialize};
 use crate::files;
 use crate::server::channel::Router;
 use crate::server::compositor::Group;
-use crate::server::layout::{Axis, CellRect, Node};
+use crate::server::layout::{Axis, CellRect, Float, Node};
 use crate::server::proc;
 use crate::server::scratch::descends_from;
 use crate::server::workspace::{Layout, Pane, Tab, Workspace};
 use decade_channel::Restore;
 
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 
 #[derive(Serialize, Deserialize)]
 pub struct File {
@@ -92,9 +92,20 @@ struct SavedTab {
     focused: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     zoom: Option<String>,
+
+    /// The pane floating over the split; version 10 has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    float: Option<SavedFloat>,
     tree: SavedNode,
     #[serde(rename = "pane")]
     panes: Vec<SavedPane>,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+struct SavedFloat {
+    pane: String,
+    columns: u32,
+    rows: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -204,8 +215,9 @@ fn read(text: &str) -> Result<File, String> {
                 ..file
             })
         }
-        // version 10 adds only the optional cells
-        9 => {
+        // version 10 adds only the optional cells, and version 11
+        // only the optional float
+        9 | 10 => {
             let file: File = toml::from_str(text).map_err(error)?;
             Ok(File {
                 version: VERSION,
@@ -434,6 +446,11 @@ fn saved_tab(tab: &Tab, index: usize, asleep: &[TerminalTab], router: &Router) -
         name: None,
         focused: name_of(layout.focused),
         zoom: layout.zoom.map(name_of),
+        float: layout.float().map(|float| SavedFloat {
+            pane: name_of(float.pane),
+            columns: float.columns,
+            rows: float.rows,
+        }),
         tree: saved_node(layout.root(), &name_of),
         panes,
     }
@@ -566,7 +583,15 @@ impl SavedTab {
             .collect();
         let focused = id_of(&self.focused)?;
         let zoom = self.zoom.as_deref().map(id_of).transpose()?;
-        let mut tab = Tab::new(Layout::restore(area, panes, root, focused, zoom));
+        let mut layout = Layout::restore(area, panes, root, focused, zoom);
+        if let Some(float) = &self.float {
+            layout.set_float(Some(Float {
+                pane: id_of(&float.pane)?,
+                columns: float.columns,
+                rows: float.rows,
+            }));
+        }
+        let mut tab = Tab::new(layout);
         for (id, saved) in self.panes.iter().enumerate() {
             let info = tab.info_mut(id);
 
@@ -762,7 +787,7 @@ mod tests {
         workspace.toggle_scratch("nautilus");
         let text = to_text(vec![saved(&workspace, &[])], &[], true, None).unwrap();
         let old = text
-            .replacen("version = 10", "version = 6", 1)
+            .replacen("version = 11", "version = 6", 1)
             .replace(r#"scratch = ["nautilus"]"#, r#"scratch = "nautilus""#);
         assert!(old.contains(r#"scratch = "nautilus""#));
         let file = read(&old).unwrap();
@@ -833,7 +858,7 @@ cwd = "/tmp"
         assert_eq!(read(&text).unwrap().cells, Some(cells));
         let old = to_text(vec![saved(&workspace(), &[])], &[], true, None)
             .unwrap()
-            .replacen("version = 10", "version = 9", 1);
+            .replacen("version = 11", "version = 9", 1);
         let file = read(&old).unwrap();
         assert_eq!(file.version, VERSION);
         assert_eq!(file.cells, None);
@@ -841,11 +866,57 @@ cwd = "/tmp"
     }
 
     #[test]
+    fn a_float_reads_back_and_a_version_10_file_reads_with_none() {
+        let mut workspace = workspace();
+        let float = Float {
+            pane: 1,
+            columns: 30,
+            rows: 12,
+        };
+        workspace.tab_mut().layout.set_float(Some(float));
+        let text = to_text(vec![saved(&workspace, &[])], &[], true, None).unwrap();
+        assert!(text.contains("[workspace.tab.float]"));
+        let tab = first_tab(&read(&text).unwrap().workspaces[0]);
+        assert_eq!(tab.layout.float(), Some(float));
+
+        let old = r#"
+            version = 10
+            sidebar_open = true
+
+            [[workspace]]
+            name = "decade"
+            cwd = "/tmp"
+            active_tab = 0
+
+            [[workspace.tab]]
+            focused = "code"
+
+            [workspace.tab.tree]
+            axis = "horizontal"
+            ratio = 0.5
+            first = { pane = "terminal" }
+            second = { pane = "code" }
+
+            [[workspace.tab.pane]]
+            name = "terminal"
+            cwd = "/tmp"
+
+            [[workspace.tab.pane]]
+            name = "code"
+        "#;
+        let file = read(old).unwrap();
+        assert_eq!(file.version, VERSION);
+        let tab = first_tab(&file.workspaces[0]);
+        assert_eq!(tab.layout.float(), None);
+        assert_eq!(tab.layout.panes.len(), 2);
+    }
+
+    #[test]
     fn a_file_of_another_version_is_refused() {
         let dir = std::env::temp_dir().join(format!("decade-save-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("workspaces.toml");
-        std::fs::write(&path, "version = 11\n").unwrap();
+        std::fs::write(&path, "version = 12\n").unwrap();
         assert!(load(&path).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -879,7 +950,7 @@ cwd = "/tmp"
         workspace.add_tab(crate::server::workspace::tests::AREA);
         workspace.rename_tab(1, "logs").unwrap();
         let text = to_text(vec![saved(&workspace, &[])], &[], true, None).unwrap();
-        assert!(text.starts_with("version = 10"));
+        assert!(text.starts_with("version = 11"));
         let file = read(&text).unwrap();
         let (back, _) = (file.workspaces[0])
             .workspace(2, crate::server::workspace::tests::AREA, &[])
@@ -887,7 +958,7 @@ cwd = "/tmp"
         let names: Vec<_> = back.tabs.iter().map(|tab| tab.name.as_deref()).collect();
         assert_eq!(names, [None, Some("logs")]);
 
-        let old = text.replacen("version = 10", "version = 2", 1);
+        let old = text.replacen("version = 11", "version = 2", 1);
         let old = old.replace("name = \"logs\"\n", "");
         let file = read(&old).unwrap();
         assert!(file.workspaces[0].tabs.iter().all(|tab| tab.name.is_none()));
@@ -928,7 +999,7 @@ cwd = "/tmp"
     fn a_version_3_file_reads_with_no_groups() {
         let text = to_text(vec![saved(&workspace(), &[])], &[], true, None).unwrap();
         assert!(!text.contains("[[group]]"));
-        let old = text.replacen("version = 10", "version = 3", 1);
+        let old = text.replacen("version = 11", "version = 3", 1);
         let file = read(&old).unwrap();
         assert!(file.groups().is_empty());
         let area = crate::server::workspace::tests::AREA;
@@ -967,7 +1038,7 @@ cwd = "/tmp"
     fn a_sleeping_workspace_reads_back_asleep_at_version_10() {
         let asleep = asleep();
         let text = to_text(vec![saved(&asleep, &[])], &[], true, None).unwrap();
-        assert!(text.starts_with("version = 10"));
+        assert!(text.starts_with("version = 11"));
         assert!(text.contains("sleeping = true"));
         let file = read(&text).unwrap();
         assert_eq!(file.workspaces[0], saved(&asleep, &[]));
@@ -983,7 +1054,7 @@ cwd = "/tmp"
     #[test]
     fn a_version_4_file_reads_with_every_workspace_awake() {
         let text = to_text(vec![saved(&workspace(), &[])], &[], true, None).unwrap();
-        let old = text.replacen("version = 10", "version = 4", 1);
+        let old = text.replacen("version = 11", "version = 4", 1);
         let file = read(&old).unwrap();
         let area = crate::server::workspace::tests::AREA;
         let (back, _) = file.workspaces[0].workspace(0, area, &[]).unwrap();
@@ -1059,7 +1130,7 @@ cwd = "/tmp"
     #[test]
     fn restore_blocks_on_a_pane_and_a_terminal_tab_read_back_at_version_10_to_start_again() {
         let text = to_text(vec![with_restores(false)], &[], true, None).unwrap();
-        assert!(text.starts_with("version = 10"));
+        assert!(text.starts_with("version = 11"));
         let back = &read(&text).unwrap().workspaces[0];
         assert_eq!(back, &with_restores(false));
         let area = crate::server::workspace::tests::AREA;
@@ -1082,7 +1153,7 @@ cwd = "/tmp"
     fn a_version_7_file_reads_with_no_restore_blocks() {
         let record = saved(&workspace(), &[]);
         let text = to_text(vec![record], &[], true, None).unwrap();
-        let old = text.replacen("version = 10", "version = 7", 1);
+        let old = text.replacen("version = 11", "version = 7", 1);
         let file = read(&old).unwrap();
         assert_eq!(file.version, VERSION);
         assert_eq!(file.workspaces[0], saved(&workspace(), &[]));

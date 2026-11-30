@@ -51,14 +51,22 @@ fn tree(tab: &Tab, area: CellRect) -> Option<PaneTree> {
             pane
         })
         .collect();
-    let zoom = (tab.zoom != 0).then_some(tab.zoom as usize);
-    Some(PaneTree::restore(
-        area,
-        panes,
-        root,
-        tab.focused as usize,
-        zoom,
-    ))
+    let mut tree = PaneTree::restore(area, panes, root, tab.focused as usize, None);
+
+    // `PaneTree::float` ends a zoom, and a zoom of another pane only
+    // hides the float, so the zoom goes on after it
+    if tab.float.pane != 0 {
+        let wire::Float {
+            pane,
+            columns,
+            rows,
+        } = tab.float;
+        tree.float(pane as usize, columns, rows);
+    }
+    if tab.zoom != 0 {
+        tree.toggle_zoom(tab.zoom as usize);
+    }
+    Some(tree)
 }
 
 /// The subtree whose preorder `nodes` starts with.
@@ -86,6 +94,13 @@ fn layout(tree: &PaneTree, tab: u32) -> Layout {
         tab,
         focused: tree.focused as u32,
         zoom: tree.zoom.map_or(0, |zoom| zoom as u32),
+        float: (tree.floating()).map_or(wire::Float::default(), |(pane, columns, rows)| {
+            wire::Float {
+                pane: pane as u32,
+                columns,
+                rows,
+            }
+        }),
         nodes,
         panes: (tree.panes.iter())
             .map(|pane| LayoutPane {
@@ -265,6 +280,7 @@ mod tests {
             name: String::new(),
             focused: 3,
             zoom: 0,
+            float: wire::Float::default(),
             nodes: vec![
                 wire::Node::Split {
                     axis: wire::Axis::Horizontal,
@@ -319,6 +335,24 @@ mod tests {
         let changed = mirror.changed().unwrap();
         assert_eq!(changed.zoom, 3);
         assert_eq!(changed.panes[1], LayoutPane { id: 3, shown: 0 });
+    }
+
+    #[test]
+    fn a_float_under_a_zoom_of_another_pane_comes_back_as_the_same_layout() {
+        let mut floating = tab();
+        floating.float = wire::Float {
+            pane: 4,
+            columns: 40,
+            rows: 12,
+        };
+        floating.zoom = 2;
+        let mut mirror = Mirror::new(&floating, area()).unwrap();
+        assert_eq!(mirror.tree.floating(), Some((4, 40, 12)));
+        assert_eq!(mirror.tree.zoom, Some(2));
+        assert_eq!(mirror.sent.float, floating.float);
+        assert_eq!(mirror.changed(), None);
+        mirror.tree.unfloat();
+        assert_eq!(mirror.changed().unwrap().float, wire::Float::default());
     }
 
     #[test]

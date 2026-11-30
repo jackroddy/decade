@@ -331,6 +331,7 @@ mod tests {
             name: String::new(),
             focused: 1,
             zoom: 0,
+            float: crate::wire::Float::default(),
             nodes: vec![wire::Node::Pane(1)],
             panes: Vec::new(),
         };

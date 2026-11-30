@@ -550,6 +550,7 @@ mod tests {
             name: String::new(),
             focused: 4,
             zoom: 0,
+            float: crate::wire::Float::default(),
             nodes: vec![wire::Node::Pane(4)],
             panes: vec![TabPane {
                 id: 4,

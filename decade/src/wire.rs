@@ -499,8 +499,18 @@ pub struct Tab {
     pub name: String,
     pub focused: u32,
     pub zoom: u32,
+    pub float: Float,
     pub nodes: Vec<Node>,
     pub panes: Vec<TabPane>,
+}
+
+/// The pane floating over a tab's split, 0 for none, and the size in cells
+/// asked for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Float {
+    pub pane: u32,
+    pub columns: u32,
+    pub rows: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -526,6 +536,7 @@ pub struct Layout {
     pub tab: u32,
     pub focused: u32,
     pub zoom: u32,
+    pub float: Float,
     pub nodes: Vec<Node>,
     pub panes: Vec<LayoutPane>,
 }
@@ -782,6 +793,7 @@ impl ViewerMessage {
                 w.u32(layout.tab);
                 w.u32(layout.focused);
                 w.u32(layout.zoom);
+                w.float(layout.float);
                 w.nodes(&layout.nodes);
                 w.count(layout.panes.len());
                 for pane in layout.panes {
@@ -1070,6 +1082,7 @@ impl ServerMessage {
                 w.string(&tab.name);
                 w.u32(tab.focused);
                 w.u32(tab.zoom);
+                w.float(tab.float);
                 w.nodes(&tab.nodes);
                 w.count(tab.panes.len());
                 for pane in tab.panes {
@@ -1250,6 +1263,12 @@ impl<'a> Writer<'a> {
         for &id in ids {
             self.u32(id);
         }
+    }
+
+    fn float(&mut self, float: Float) {
+        self.u32(float.pane);
+        self.u32(float.columns);
+        self.u32(float.rows);
     }
 
     fn nodes(&mut self, nodes: &[Node]) {
@@ -1607,6 +1626,7 @@ impl Decoder {
                 let tab = a.u32()?;
                 let focused = a.u32()?;
                 let zoom = a.u32()?;
+                let float = a.float()?;
                 let nodes = a.nodes()?;
                 let count = a.count(8)?;
                 let mut panes = Vec::with_capacity(count);
@@ -1621,6 +1641,7 @@ impl Decoder {
                     tab,
                     focused,
                     zoom,
+                    float,
                     nodes,
                     panes,
                 })
@@ -1837,6 +1858,7 @@ impl Decoder {
                 let name = a.string()?;
                 let focused = a.u32()?;
                 let zoom = a.u32()?;
+                let float = a.float()?;
                 let nodes = a.nodes()?;
                 let count = a.count(24)?;
                 let mut panes = Vec::with_capacity(count);
@@ -1857,6 +1879,7 @@ impl Decoder {
                     name,
                     focused,
                     zoom,
+                    float,
                     nodes,
                     panes,
                 })
@@ -1995,6 +2018,14 @@ impl<'a> Args<'a> {
             ids.push(self.u32()?);
         }
         Ok(ids)
+    }
+
+    fn float(&mut self) -> Result<Float, Error> {
+        Ok(Float {
+            pane: self.u32()?,
+            columns: self.u32()?,
+            rows: self.u32()?,
+        })
     }
 
     fn nodes(&mut self) -> Result<Vec<Node>, Error> {
@@ -2233,6 +2264,11 @@ mod tests {
                 tab: 2,
                 focused: 4,
                 zoom: 0,
+                float: Float {
+                    pane: 9,
+                    columns: 120,
+                    rows: 34,
+                },
                 nodes: nodes(),
                 panes: vec![
                     LayoutPane { id: 3, shown: 0 },
@@ -2433,6 +2469,7 @@ mod tests {
                 name: "".into(),
                 focused: 4,
                 zoom: 9,
+                float: Float::default(),
                 nodes: nodes(),
                 panes: vec![
                     TabPane {
@@ -2938,6 +2975,7 @@ mod tests {
                 tab: 2,
                 focused: 3,
                 zoom: 0,
+                float: Float::default(),
                 nodes: vec![Node::Split {
                     axis: Axis::Vertical,
                     ratio,
@@ -2946,18 +2984,18 @@ mod tests {
             })],
             ViewerMessage::encode,
         );
-        assert_eq!(&bytes[24..28], [1, 0, 0, 0]);
-        assert_eq!(&bytes[28..32], [2, 0, 0, 0]);
-        assert_eq!(&bytes[32..36], [0, 0, 0, 0]);
-        assert_eq!(&bytes[36..40], ratio.to_bits().to_le_bytes());
+        assert_eq!(&bytes[36..40], [1, 0, 0, 0]);
+        assert_eq!(&bytes[40..44], [2, 0, 0, 0]);
+        assert_eq!(&bytes[44..48], [0, 0, 0, 0]);
+        assert_eq!(&bytes[48..52], ratio.to_bits().to_le_bytes());
     }
 
     #[test]
     fn a_node_kind_past_a_vertical_split_is_malformed() {
-        // a layout: serial, tab, focused, zoom, one node of
-        // kind 3, and no panes
-        let mut bytes = header(44, 20, 0, 0);
-        for word in [1, 2, 3, 0, 1, 3, 0, 0, 0] {
+        // a layout: serial, tab, focused, zoom, no float, one
+        // node of kind 3, and no panes
+        let mut bytes = header(56, 20, 0, 0);
+        for word in [1, 2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0] {
             bytes.extend_from_slice(&u32::to_le_bytes(word));
         }
         let mut decoder = Decoder::new();

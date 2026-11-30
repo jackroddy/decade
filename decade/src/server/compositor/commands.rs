@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::server::layout::{Axis, Node};
+use crate::server::layout::{Axis, Float, Node};
 use crate::wire::{self, Layout, ViewerMessage};
 
 use super::State;
@@ -219,9 +219,18 @@ impl State {
         if layout.zoom != 0 && zoom.is_none() {
             return;
         }
+        let float = local.get(&layout.float.pane).map(|&pane| Float {
+            pane,
+            columns: layout.float.columns,
+            rows: layout.float.rows,
+        });
+        if layout.float.pane != 0 && float.is_none() {
+            return;
+        }
         let entry = &mut self.workspaces[workspace].tabs[tab];
         entry.layout.zoom = zoom;
         entry.layout.set_root(root);
+        entry.layout.set_float(float);
         let mut shown_changed = false;
         for shown in &layout.panes {
             if let Some(pane) = (local.get(&shown.id)).and_then(|&id| entry.layout.pane_mut(id))

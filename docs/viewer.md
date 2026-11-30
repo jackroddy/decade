@@ -339,7 +339,8 @@ asleep: u32, tab: u32, count: u32, then for each: tab: u32)`
 ### Tabs and panes
 
 `tab(id: u32, workspace: u32, seen: u32, name: string, focused: u32, zoom:
-u32, nodes: u32, then for each node: kind: u32, value: u32, ratio: f32,
+u32, float: u32, float_columns: u32, float_rows: u32, nodes: u32, then for
+each node: kind: u32, value: u32, ratio: f32,
 then panes: u32, then for each pane: id: u32, name: string, flags: u32,
 waiting: string, shown: u32, count: u32, then for each: label: string)`
 : Server to viewer. One tab and its tree of panes, when the tab is new or
@@ -353,6 +354,8 @@ waiting: string, shown: u32, count: u32, then for each: label: string)`
 | `name` | the name the person gave the tab, empty when none |
 | `focused` | the focused pane |
 | `zoom` | the zoomed pane, 0 when none |
+| `float` | the pane floating over the split, 0 when none |
+| `float_columns`, `float_rows` | the size in cells asked for the floating pane, 0 when none floats |
 | `nodes`, then each node | the tree, node by node, in preorder |
 | `panes`, then each pane | every pane of the tree |
 
@@ -366,6 +369,12 @@ Each node takes three words.
 
 A split's two subtrees follow it. The first child's subtree comes first.
 Kinds 1 and 2 are una's `Axis::Horizontal` and `Axis::Vertical`.
+
+A floating pane stays in the tree, and its slot keeps its place. una's
+`PaneTree::float` draws the pane centred over the split, cut to the
+tab's cells. The server sizes the pane's client to those cells. A zoom
+of another pane hides the float, and a zoom of the floating pane ends
+it.
 
 Each pane carries these fields.
 
@@ -490,15 +499,17 @@ palette is one.
 
 The viewer builds a una `PaneTree` from each `tab` it shows. It applies a
 change to that tree at once. Dragging a boundary, dragging a pane onto
-another, zooming, focusing a pane and showing a pane tab all change it. The
+another, zooming, floating a pane, focusing a pane and showing a pane tab
+all change it. The
 person may make each change with the pointer or with a chord. The viewer
 then sends the whole tree in `layout`.
 
-`layout(serial: u32, tab: u32, focused: u32, zoom: u32, nodes: u32, then
-for each node: kind: u32, value: u32, ratio: f32, then panes: u32, then for
-each pane: id: u32, shown: u32)`
-: Viewer to server. The tab's tree as the viewer now has it. The nodes are
-  encoded as in `tab`. Each pane carries the index of the pane tab it
+`layout(serial: u32, tab: u32, focused: u32, zoom: u32, float: u32,
+float_columns: u32, float_rows: u32, nodes: u32, then for each node: kind:
+u32, value: u32, ratio: f32, then panes: u32, then for each pane: id: u32,
+shown: u32)`
+: Viewer to server. The tab's tree as the viewer now has it. The float and
+  the nodes are encoded as in `tab`. Each pane carries the index of the pane tab it
   shows. `serial` numbers this `layout`. Each serial is higher than the
   viewer's last.
 : The server adopts the tree when it holds the same panes as the server's
@@ -974,8 +985,8 @@ makes.
 - A chrome state message replaces the whole record it describes. A layout
   change sends the whole `tab`.
 - The viewer sends its whole tree in `layout`. `Ui::panes` reports only that
-  the tree changed. Resize, move, drop, zoom, focus and the shown pane tab
-  all travel this way.
+  the tree changed. Resize, move, drop, zoom, the float, focus and the
+  shown pane tab all travel this way.
 - `layout` carries a serial. `tab` carries the newest serial the server
   handled. The viewer ignores an older `tab`. An echo then does not undo a
   drag in progress.

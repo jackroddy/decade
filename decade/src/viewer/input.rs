@@ -18,6 +18,7 @@ pub enum Action {
     Move(Direction),
     Resize(Direction),
     Zoom,
+    Float,
     NewPane,
     NewTab,
     NewPaneTab,
@@ -49,7 +50,7 @@ pub enum Action {
 }
 
 /// decade's commands, with the chord each has unless una's settings give it another.
-const COMMANDS: [(&str, &str, &str, Action); 27] = [
+const COMMANDS: [(&str, &str, &str, Action); 28] = [
     (
         "decade.focus_left",
         "Focus the pane to the left",
@@ -123,6 +124,14 @@ const COMMANDS: [(&str, &str, &str, Action); 27] = [
         Action::Resize(Direction::Right),
     ),
     ("decade.zoom", "Zoom the pane", "super+m", Action::Zoom),
+    // una matches a key by its unshifted symbol with Shift among the
+    // modifiers, so Super+~ is written as Super+Shift+`
+    (
+        "decade.float",
+        "Float the pane in the centre of the tab",
+        "super+shift+`",
+        Action::Float,
+    ),
     (
         "decade.new_pane",
         "Open a new pane",
@@ -638,6 +647,28 @@ mod tests {
         for (index, chord) in chords.iter().enumerate() {
             assert!(!chords[index + 1..].contains(chord), "{chord}");
         }
+    }
+
+    #[test]
+    fn super_tilde_runs_the_float_command_as_una_reads_it_with_shift_held() {
+        let mut ui = Ui::new();
+        let tilde = Event::Key(KeyEvent {
+            key: Key::Char('`'),
+            code: 41,
+            text: Some("~".to_string()),
+            mods: Mods {
+                logo: true,
+                shift: true,
+                ..Mods::default()
+            },
+            pressed: true,
+            repeat: false,
+        });
+        let mut ran = Vec::new();
+        super::super::frames::frame(&mut ui, 0, Vec::new(), |ui| ran = declare(ui));
+        super::super::frames::frame(&mut ui, 10, vec![tilde], |ui| ran = declare(ui));
+        assert_eq!(ran, [Action::Float]);
+        assert_ne!(Chord::parse("super+~"), Chord::parse("super+shift+`"));
     }
 
     fn press(code: u32, pressed: bool) -> KeyEvent {

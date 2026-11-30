@@ -137,6 +137,7 @@ mod tests {
             name: String::new(),
             focused: id * 10,
             zoom: 0,
+            float: crate::wire::Float::default(),
             nodes: Vec::new(),
             panes: vec![TabPane {
                 id: id * 10,

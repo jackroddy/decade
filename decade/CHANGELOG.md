@@ -12,6 +12,16 @@ command line and what the tool writes.
 
 ### Added
 
+- The command `decade.float`, on Super+~, floats the focused pane in the
+  centre of its tab at about 60% of the tab's width and height. Run on
+  the floating pane, it puts the pane back. One pane floats per tab, so
+  floating another puts the first back. The floated pane's slot keeps
+  its place and shows the pane's name, and no other pane moves. The
+  floating pane stays on top when another pane has focus. On the
+  floating pane, Super+Right and Super+Left make it wider and narrower,
+  and Super+Up and Super+Down make it taller and shorter. It stays
+  centred. Super+h, j, k and l skip it, and a click on it or on its
+  slot focuses it. Ctrl with a drag does not move it.
 - A pane whose agent needs you has a steady light red outline. A
   recording, an agent's input playing and an agent's point each pulse
   the outline over it.
@@ -269,10 +279,10 @@ command line and what the tool writes.
 - A press on a pane's name on the Ctrl bar starts a pane drag only once the
   pointer moves a few pixels. A double-click to rename no longer flashes
   the drag ghost.
-- decade saves workspaces at version 10 of its file. It saves whether
+- decade saves workspaces at version 11 of its file. It saves whether
   each workspace is asleep, the restore blocks of its programs, every
-  scratch pane of each workspace, and the grid of cells the panes were
-  last sized on. A server that starts with no viewer sizes its panes on
+  scratch pane of each workspace, the floating pane of each tab, and the
+  grid of cells the panes were last sized on. A server that starts with no viewer sizes its panes on
   that grid. decade still reads the files of earlier versions. A version 6 file's one scratch pane reads as a list
   of one. A coax session that a file of version 6 to 8 holds for a
   terminal reads as a terminal restore block. Its argv is `coax`, then

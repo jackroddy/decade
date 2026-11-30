@@ -147,6 +147,14 @@ impl Pane {
     }
 }
 
+/// A pane floating centred over the split, and the size in cells asked for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Float {
+    pub pane: usize,
+    pub columns: u32,
+    pub rows: u32,
+}
+
 /// A tab's panes and the cells each takes.
 pub struct Layout {
     /// The cells the panes share.
@@ -154,6 +162,7 @@ pub struct Layout {
     pub panes: Vec<Pane>,
     pub focused: usize,
     pub zoom: Option<usize>,
+    float: Option<Float>,
     root: Node,
     next_id: usize,
 }
@@ -177,6 +186,7 @@ impl Layout {
             panes,
             focused,
             zoom,
+            float: None,
             root,
             next_id,
         };
@@ -199,6 +209,18 @@ impl Layout {
         self.arrange();
     }
 
+    pub fn float(&self) -> Option<Float> {
+        self.float
+    }
+
+    /// Float a pane over the split in place of any pane floating, or put
+    /// the floating pane back in its slot for `None`. A zoom of another
+    /// pane hides the float, and a zoom of the floating pane ends it.
+    pub fn set_float(&mut self, float: Option<Float>) {
+        self.float = float.filter(|float| self.pane(float.pane).is_some());
+        self.arrange();
+    }
+
     fn arrange(&mut self) {
         for pane in &mut self.panes {
             pane.rect = CellRect::EMPTY;
@@ -206,6 +228,9 @@ impl Layout {
         if let Some(zoom) = self.zoom {
             if let Some(pane) = self.panes.iter_mut().find(|pane| pane.id == zoom) {
                 pane.rect = self.area;
+                if self.float.is_some_and(|float| float.pane == zoom) {
+                    self.float = None;
+                }
                 return;
             }
             self.zoom = None;
@@ -216,6 +241,15 @@ impl Layout {
             if let Some(pane) = self.panes.iter_mut().find(|pane| pane.id == id) {
                 pane.rect = rect;
             }
+        }
+        let Some(float) = self.float else {
+            return;
+        };
+        let area = self.area;
+        match self.panes.iter_mut().find(|pane| pane.id == float.pane) {
+            Some(pane) if !pane.rect.is_empty() => pane.rect = float_rect(float, area),
+            Some(_) => {}
+            None => self.float = None,
         }
     }
 
@@ -238,8 +272,10 @@ impl Layout {
     }
 
     pub fn pane_at(&self, column: u32, row: u32) -> Option<usize> {
-        self.visible()
-            .find(|pane| pane.rect.contains(column, row))
+        let floating = self.float.map(|float| float.pane);
+        let under = || (self.visible()).filter(|pane| pane.rect.contains(column, row));
+        (under().find(|pane| Some(pane.id) == floating))
+            .or_else(|| under().next())
             .map(|pane| pane.id)
     }
 
@@ -294,6 +330,9 @@ impl Layout {
         if self.zoom == Some(id) {
             self.zoom = None;
         }
+        if self.float.is_some_and(|float| float.pane == id) {
+            self.float = None;
+        }
         self.arrange();
         if self.focused == id {
             let next = heir
@@ -302,6 +341,19 @@ impl Layout {
                 .unwrap_or(0);
             self.focused = next;
         }
+    }
+}
+
+/// The cells a floating pane covers: the size asked for, cut to `area`
+/// and centred in it, as una's `PaneTree` places it.
+fn float_rect(float: Float, area: CellRect) -> CellRect {
+    let columns = float.columns.clamp(1, area.columns.max(1));
+    let rows = float.rows.clamp(1, area.rows.max(1));
+    CellRect {
+        column: area.column + area.columns.saturating_sub(columns) / 2,
+        row: area.row + area.rows.saturating_sub(rows) / 2,
+        columns,
+        rows,
     }
 }
 
@@ -644,6 +696,58 @@ mod tests {
 
     fn columns(layout: &Layout) -> Vec<u32> {
         layout.panes.iter().map(|pane| pane.rect.columns).collect()
+    }
+
+    #[test]
+    fn a_floating_pane_is_centred_at_its_size_over_the_others_and_takes_the_cells_under_it() {
+        let mut layout = three_anchors();
+        layout.set_float(Some(Float {
+            pane: 2,
+            columns: 60,
+            rows: 24,
+        }));
+        let float = CellRect {
+            column: 20,
+            row: 8,
+            columns: 60,
+            rows: 24,
+        };
+        assert_eq!(layout.pane(2).unwrap().rect, float);
+        assert_eq!(layout.pane(1).unwrap().rect.rows, 20);
+        assert_eq!(layout.pane_at(25, 10), Some(2));
+        assert_eq!(layout.pane_at(5, 5), Some(0));
+        layout.set_float(None);
+        assert_eq!(layout.pane(2).unwrap().rect.row, 20);
+    }
+
+    #[test]
+    fn a_float_is_cut_to_the_area_and_ends_with_its_pane_or_its_zoom() {
+        let mut layout = three_anchors();
+        layout.zoom = Some(0);
+        layout.set_float(Some(Float {
+            pane: 1,
+            columns: 500,
+            rows: 500,
+        }));
+        assert!(layout.pane(1).unwrap().rect.is_empty());
+        layout.zoom = None;
+        layout.set_float(layout.float());
+        assert_eq!(layout.pane(1).unwrap().rect, AREA);
+        layout.zoom = Some(1);
+        layout.set_root(split(
+            Axis::Horizontal,
+            Node::Leaf(0),
+            split(Axis::Vertical, Node::Leaf(1), Node::Leaf(2)),
+        ));
+        assert_eq!(layout.float(), None);
+        layout.zoom = None;
+        layout.set_float(Some(Float {
+            pane: 2,
+            columns: 10,
+            rows: 10,
+        }));
+        layout.remove(2);
+        assert_eq!(layout.float(), None);
     }
 
     #[test]

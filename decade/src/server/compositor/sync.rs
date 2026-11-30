@@ -272,6 +272,13 @@ fn tab_record(workspace: &Workspace, tab: &Tab) -> wire::Tab {
         name: tab.name.clone().unwrap_or_default(),
         focused: id(layout.focused),
         zoom: layout.zoom.map_or(0, id),
+        float: layout
+            .float()
+            .map_or(wire::Float::default(), |float| wire::Float {
+                pane: id(float.pane),
+                columns: float.columns,
+                rows: float.rows,
+            }),
         nodes,
         panes,
     }

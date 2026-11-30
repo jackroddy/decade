@@ -21,7 +21,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use una::Spec;
 use una::{App, CellRect, Cursor, Drop, Event, Face, Flow, Length, Modifier, PanePart, Rect};
-use una::{Surface, Ui, Waker};
+use una::{Direction, Surface, Ui, Waker};
 
 use crate::control::connect_or_start;
 use crate::wire::{self, ServerMessage, ViewerMessage};
@@ -37,6 +37,9 @@ use state::Chrome;
 
 /// The cells a resize chord moves a pane's edge by.
 const RESIZE_STEP: u32 = 2;
+
+/// The fewest columns and rows the resize chords shrink a floating pane to.
+const MIN_FLOAT: u32 = 6;
 
 /// Opens the viewer's window on the server, starting a server when none runs,
 /// and plays the script at `script` in it when there is one.
@@ -371,9 +374,16 @@ impl Viewer {
 
     /// Routes the window's events and the script's, and returns the actions of chords una did not see.
     fn route(&mut self, ui: &mut Ui, injected: Vec<Event>) -> Vec<Action> {
-        let places: Vec<(u32, Place)> = (self.panes.iter())
+        let mut places: Vec<(u32, Place)> = (self.panes.iter())
             .filter_map(|(&id, view)| Some((id, view.place?)))
             .collect();
+
+        // the floating pane is drawn over the others, so it comes
+        // first when the pointer is over both
+        let floating = (self.mirror.as_ref())
+            .and_then(|mirror| mirror.tree.floating())
+            .map(|(pane, ..)| pane as u32);
+        places.sort_by_key(|&(id, _)| Some(id) != floating);
         let time = ui.now_ms() as u32;
         let focused = (self.mirror.as_ref())
             .and_then(|mirror| {
@@ -479,6 +489,7 @@ impl Viewer {
             | Action::Move(_)
             | Action::Resize(_)
             | Action::Zoom
+            | Action::Float
             | Action::StepPaneTab(_) => {
                 if let Some(mirror) = &mut self.mirror {
                     change_tree(&mut mirror.tree, action);
@@ -658,8 +669,18 @@ fn change_tree(tree: &mut una::PaneTree, action: Action) {
                 tree.apply_drop(focused, Drop::Swap(neighbour));
             }
         }
-        Action::Resize(direction) => tree.resize_toward(focused, direction, RESIZE_STEP),
+        Action::Resize(direction) => match tree.floating() {
+            Some((pane, columns, rows)) if pane == focused => {
+                let (columns, rows) = float_resized(direction, (columns, rows), tree.area);
+                tree.float(pane, columns, rows);
+            }
+            _ => tree.resize_toward(focused, direction, RESIZE_STEP),
+        },
         Action::Zoom => tree.toggle_zoom(focused),
+        Action::Float => match tree.floating() {
+            Some((pane, ..)) if pane == focused => tree.unfloat(),
+            _ => tree.float(focused, tree.area.columns * 3 / 5, tree.area.rows * 3 / 5),
+        },
         Action::StepPaneTab(forward) => {
             if let Some(pane) = tree.pane_mut(focused)
                 && pane.tabs.len() > 1
@@ -668,5 +689,65 @@ fn change_tree(tree: &mut una::PaneTree, action: Action) {
             }
         }
         _ => {}
+    }
+}
+
+/// The size of a floating pane after a resize chord toward `direction`:
+/// wider for Right, narrower for Left, taller for Up and shorter for Down,
+/// by a step on each side so it stays centred, and within `area`.
+fn float_resized(direction: Direction, (columns, rows): (u32, u32), area: CellRect) -> (u32, u32) {
+    let step = 2 * RESIZE_STEP;
+    let (columns, rows) = match direction {
+        Direction::Right => (columns + step, rows),
+        Direction::Left => (columns.saturating_sub(step), rows),
+        Direction::Up => (columns, rows + step),
+        Direction::Down => (columns, rows.saturating_sub(step)),
+    };
+    (
+        columns.clamp(MIN_FLOAT, area.columns.max(MIN_FLOAT)),
+        rows.clamp(MIN_FLOAT, area.rows.max(MIN_FLOAT)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use una::PaneTree;
+
+    use super::*;
+
+    const AREA: CellRect = CellRect {
+        column: 0,
+        row: 0,
+        columns: 100,
+        rows: 40,
+    };
+
+    #[test]
+    fn the_float_chord_floats_the_focused_pane_at_three_fifths_and_puts_it_back() {
+        let mut tree = PaneTree::new(AREA, "code".to_string());
+        let other = tree.add_beside(0, "logs".to_string());
+        tree.focused = 0;
+        change_tree(&mut tree, Action::Float);
+        assert_eq!(tree.floating(), Some((0, 60, 24)));
+        tree.focused = other;
+        change_tree(&mut tree, Action::Float);
+        assert_eq!(tree.floating(), Some((other, 60, 24)));
+        change_tree(&mut tree, Action::Float);
+        assert_eq!(tree.floating(), None);
+    }
+
+    #[test]
+    fn the_resize_chords_size_a_floating_pane_about_its_centre_within_the_tab() {
+        let mut tree = PaneTree::new(AREA, "code".to_string());
+        tree.add_beside(0, "logs".to_string());
+        tree.focused = 0;
+        change_tree(&mut tree, Action::Float);
+        let before = tree.pane(1).unwrap().rect;
+        change_tree(&mut tree, Action::Resize(Direction::Right));
+        change_tree(&mut tree, Action::Resize(Direction::Down));
+        assert_eq!(tree.floating(), Some((0, 64, 20)));
+        assert_eq!(tree.pane(1).unwrap().rect, before);
+        assert_eq!(float_resized(Direction::Up, (100, 39), AREA), (100, 40));
+        assert_eq!(float_resized(Direction::Left, (7, 7), AREA), (6, 7));
     }
 }

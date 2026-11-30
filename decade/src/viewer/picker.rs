@@ -369,6 +369,7 @@ mod tests {
             name: String::new(),
             focused: 1,
             zoom: 0,
+            float: crate::wire::Float::default(),
             nodes: vec![
                 Node::Split {
                     axis: Axis::Horizontal,
