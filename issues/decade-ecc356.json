@@ -16,7 +16,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:28.274379584Z",
-  "updated_at": "2026-11-29T21:56:47.148807619Z",
+  "updated_at": "2026-11-30T02:31:46.149841185Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -29,6 +29,14 @@
       "commit": "950f2fa",
       "branch": "una",
       "edited_at": "2026-11-29T21:56:47.148807329Z"
+    },
+    {
+      "id": "d07741a6",
+      "at": "2026-11-30T02:31:46.149840395Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Pacing for each pane landed in 4715355, on una's `Surface::on_frame` from una-5f63ad. The interim rule in `docs/viewer.md` is gone. The viewer used to send `ready` for every shown pane on each build. It now asks `Surface::on_frame` when it first shows a pane and again with each `frame` of the pane, and the callback sends `ready` for that pane. A pane the host draws no frame for gets no `ready`, so the server renders nothing for a hidden window. The wire did not change.\n\nThe same session landed c497ca2 for decade-ddd37f and f90f296 for decade-7b4734. Both are closed. In the status note's list of what is blocked on una, the lines for una-eac30d and una-917149 no longer hold. Only una-e904e7, for input methods, is left from that group.",
+      "commit": "4715355",
+      "branch": "una"
     }
   ],
   "stamps": {
