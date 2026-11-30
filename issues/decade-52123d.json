@@ -20,7 +20,7 @@
   "lease_expires": "2026-11-30T03:01:40.172088026Z",
   "defer_until": null,
   "created_at": "2026-11-28T20:59:16.351324627Z",
-  "updated_at": "2026-11-30T02:46:40.172088026Z",
+  "updated_at": "2026-11-30T02:46:40.199589313Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -73,6 +73,14 @@
       "commit": "950f2fa",
       "branch": "una",
       "edited_at": "2026-11-29T06:31:53.655360382Z"
+    },
+    {
+      "id": "b205852c",
+      "at": "2026-11-30T02:46:40.199588583Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "7836410 finishes the pane chrome on una's 56f2aa0.\n\n- `pane_chrome::mark` picks one `Mark` per pane, and the viewer passes it to `Ui::mark_pane` before `Ui::panes`. The order is a recording (red pulse), then an agent's input playing (yellow pulse), then an agent's point (magenta pulse), then a live agent needing attention (steady `light_red`). The first that applies wins. The colours follow the old `decade-ui` outline. Nothing marked a pane needing attention before. The steady light red matches the colour the sidebar gives that state.\n- The viewer calls `Ui::set_pane_close_command(false)` once. `PanesSignal::close` then comes only from the x on a pane's bar. `pane_chrome::close_clicked` and its test are gone.\n- The viewer sends `layout` only in a frame where `PanesSignal::changed` is set or where the viewer changed the tree itself. The viewer changes the tree itself on a chord, on Zoom in a pane's menu and on follow-pointer. `Mirror::changed` still compares with the last `layout` sent, so the server's own `tab` never sends one back.\n\nA headless run checked the marks. An agent in attention gave the focused pane a light red outline in two captures 500 ms apart. With a point added, the outline read magenta in one capture and faded toward muted in the next.",
+      "commit": "08f9aa8",
+      "branch": "una"
     }
   ],
   "stamps": {
