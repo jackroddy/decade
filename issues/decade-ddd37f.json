@@ -17,7 +17,7 @@
   "lease_expires": "2026-11-30T02:39:33.879858523Z",
   "defer_until": null,
   "created_at": "2026-11-29T03:54:59.025882608Z",
-  "updated_at": "2026-11-30T02:24:33.879858523Z",
+  "updated_at": "2026-11-30T02:31:38.614432531Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -44,6 +44,14 @@
       "author": "Jack Roddy/efe3120d",
       "text": "Still open after 950f2fa. It waits on una-eac30d for the held keys, the lock state and the repeat rate, and on una-917149 for scroll detail. Text from an input method waits on una-e904e7.",
       "commit": "950f2fa",
+      "branch": "una"
+    },
+    {
+      "id": "7164ca35",
+      "at": "2026-11-30T02:31:38.614431731Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "The una routing landed in c497ca2, on una's `Surface::set_raw_keys` and the new fields of `Event::Scroll` from una's 56f2aa0.\n\n- Each pane's `Surface` takes keys raw. The viewer forwards the keys `Ui::take_keys` gives the focused pane, in the order of their events. Tab and every release reach the client.\n- una runs decade's Super chords as commands and keeps both their keys from the pane. A chord that una.toml rebinds now works too. The viewer's own chord table serves only the keys a script plays.\n- When a key's press reached the server and focus then moved to a una widget, the viewer still forwards its release.\n- On focus, `keys` carries the codes from `Event::KeysHeld` and the Caps Lock and Num Lock state from `Ui::locks`.\n- Each scroll goes once per axis with its source, value120 steps, distance in buffer pixels, stop and inverted flag. The server already built one smithay `AxisFrame` from these fields. The wire did not change.\n\nA headless run checked the una path with Hyprland's `send_key_state`. The keys e, c, h, Tab, space, h, i and Return reached the shell, and Tab completed `ech` to `echo`. The shell's log showed Num Lock synced before the first key. Super+T opened a new tab, and the shell got no key from it. A scripted scroll reached the shell as `axis_source`, `axis_value120` and `axis_relative_direction` in one frame.\n\nText from an input method still waits on una-e904e7 in una's foam. That issue says Jack does not want it built until someone asks for it. It is not in this issue's done-when, so this issue closes without it.",
+      "commit": "4715355",
       "branch": "una"
     }
   ],
