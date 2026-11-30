@@ -385,14 +385,13 @@ impl Viewer {
             .map(|(pane, ..)| pane as u32);
         places.sort_by_key(|&(id, _)| Some(id) != floating);
         let time = ui.now_ms() as u32;
-        let focused = (self.mirror.as_ref())
-            .and_then(|mirror| {
-                places
-                    .iter()
-                    .find(|(id, _)| *id == mirror.tree.focused as u32)
-            })
+        // a key message names no pane, so keys come from whichever
+        // pane holds una's focus, and the server gives them to its
+        // focused pane
+        let holder = (places.iter())
+            .find(|(_, place)| place.focused)
             .map(|(_, place)| place.id);
-        let given = focused.map_or_else(Vec::new, |id| ui.take_keys(id));
+        let given = holder.map_or_else(Vec::new, |id| ui.take_keys(id));
         self.input.give_pane_keys(given);
         let locks = ui.locks();
         let context = Context {
@@ -588,7 +587,9 @@ impl Viewer {
         let focused = (self.mirror.as_ref())
             .and_then(|mirror| self.panes.get(&(mirror.tree.focused as u32)))
             .and_then(|view| view.place);
-        let free = !ui.overlay_open() && !ui.typing();
+        let on_pane =
+            (self.panes.values()).any(|view| view.place.is_some_and(|place| place.focused));
+        let free = focus_is_free(ui.overlay_open(), ui.typing(), on_pane);
         self.input.to_client = match focused {
             Some(place) if free => {
                 if !place.focused {
@@ -709,11 +710,32 @@ fn float_resized(direction: Direction, (columns, rows): (u32, u32), area: CellRe
     )
 }
 
+/// Whether the viewer may move una's focus onto the focused pane: no
+/// overlay is open and no una widget other than a pane has focus.
+fn focus_is_free(overlay_open: bool, typing: bool, on_pane: bool) -> bool {
+    // a pane's raw-key surface counts as typing, so typing holds
+    // focus back only when the focused box is not a pane
+    !overlay_open && (!typing || on_pane)
+}
+
 #[cfg(test)]
 mod tests {
     use una::PaneTree;
 
     use super::*;
+
+    #[test]
+    fn a_pane_holding_unas_focus_lets_it_move_to_the_focused_pane() {
+        assert!(focus_is_free(false, true, true));
+        assert!(focus_is_free(false, false, false));
+    }
+
+    #[test]
+    fn a_focused_field_or_an_open_overlay_keeps_unas_focus_where_it_is() {
+        assert!(!focus_is_free(false, true, false));
+        assert!(!focus_is_free(true, true, true));
+        assert!(!focus_is_free(true, false, false));
+    }
 
     const AREA: CellRect = CellRect {
         column: 0,
