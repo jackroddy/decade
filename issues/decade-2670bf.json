@@ -15,11 +15,20 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-30T03:10:41.848811043Z",
-  "updated_at": "2026-11-30T03:10:41.861666088Z",
+  "updated_at": "2026-11-30T03:33:50.608524526Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
-  "notes": [],
+  "notes": [
+    {
+      "id": "698c4de0",
+      "at": "2026-11-30T03:33:50.608523506Z",
+      "author": "Jack Roddy/efe3120d",
+      "text": "Jack asked for a stopgap in decade until he changes una. Commit ab8b850 is that stopgap. `focus_client` now holds back only when a una widget other than a pane has focus. `Viewer::route` takes keys from whichever pane holds una's focus. A headless run split a pane with the new-pane chord and typed into the new pane. It then moved focus left with Super+h and typed into the left pane. Both reached their shells. The issue stays open for the single-state fix in una-5f6d31.",
+      "commit": "ab8b850",
+      "branch": "una"
+    }
+  ],
   "stamps": {
     "created": {
       "commit": "f8b9ede",
