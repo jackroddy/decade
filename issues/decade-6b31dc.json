@@ -1,0 +1,30 @@
+{
+  "id": "decade-6b31dc",
+  "title": "A bench compares ghostty in a pane with ghostty on a reference host",
+  "body": "The measurements in decade-29821d needed Jack to type into two windows by hand, once into ghostty on Hyprland and once into ghostty in a decade pane. Each side was timed by ghostty's own `WAYLAND_DEBUG=client` log, which gives the time of every `wl_keyboard.key` it receives and every commit it makes whatever its compositor is. Repeating that by hand for every change is not workable. The target is that a program in a pane behaves and performs like the same program on the host, so the check has to compare against the program on a host.\n\n## Proposal\n\nA reference host: a small headless compositor built on smithay for this bench alone.\n\n- It ticks a vblank timer at a set rate, 120 Hz by default, sends frame callbacks on that grid, and offers `wp_presentation` with the refresh period and a time for each presented frame.\n- The bench injects key presses, holds and releases as the compositor itself, so no virtual keyboard and no focus are involved.\n- The bench runs ghostty on the host, then runs decade's viewer on the host with ghostty in a pane, sends both the same keys, and compares key to commit and the gaps between commits on a held key. It fails when decade falls outside a margin of the native numbers.\n- A later step reads back each presented buffer and times a key to the first frame whose pixels changed, which measures key to screen without instrumenting either program.\n\nJack's requirements: the host stays dead simple, and before it is trusted it is shown to perform like Hyprland. The first check is that ghostty on it draws on a 8.3 ms grid with key to commit near 11 ms, as on Hyprland on a 120 Hz monitor. The bench should eventually run on systems without Hyprland. A spike is under way outside the repo, and where the host lives in the workspace is decided after it proves out.\n\n## Rejected\n\nA private Hyprland, nested on the `headless-dev` output, with `wtype` for keys. It ran with no person involved but could not stand in for a monitor:\n\n- Hyprland 0.56 has no headless-only backend, so it has to run nested in another compositor.\n- Its headless outputs could not allocate buffers on an NVIDIA GPU, because aquamarine asks GBM for linear buffers only. An `LD_PRELOAD` shim was needed.\n- A headless output answers each frame callback about 0.2 ms after the commit, and its presentation feedback has a refresh of 0. Plain ghostty there drew on a 16.7 ms grid, so the native baseline came out like decade's.\n- Hyprland does not repeat a held key for a virtual keyboard.",
+  "type": "task",
+  "status": "open",
+  "priority": 1,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-0d659a",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T21:58:07.257224043Z",
+  "updated_at": "2026-11-30T21:58:07.257224043Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
