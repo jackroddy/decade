@@ -2,7 +2,7 @@ use std::process::Command;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use una::{Button, Chord, Event, Key, KeyEvent, Mods, Waker};
+use una::{Button, Chord, Event, Key, KeyEvent, Mods, ScrollSource, Waker};
 
 use super::hypr::Hyprland;
 use super::link::Inbox;
@@ -14,6 +14,9 @@ const STEP_MS: u64 = 30;
 
 /// The pause before a capture, for the last frames to land.
 const SETTLE_MS: u64 = 300;
+
+/// The pixels of travel one wheel notch moves.
+const NOTCH: f64 = 15.0;
 
 /// One line of a script.
 #[derive(Debug, PartialEq)]
@@ -156,6 +159,11 @@ fn parse(line: &str) -> Result<Step, String> {
                     at: (x, y),
                     rows,
                     columns: 0.0,
+                    source: ScrollSource::Wheel,
+                    steps: (0, (rows * 120.0).round() as i32),
+                    distance: (0.0, rows * NOTCH),
+                    stop: (false, false),
+                    inverted: false,
                 },
             ]
         }

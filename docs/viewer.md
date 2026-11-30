@@ -645,10 +645,14 @@ them. The server handles each one when it arrives.
 
 ### Keys
 
-The viewer forwards every key that neither a una widget nor one of its
-chords takes. For a chord it takes, it keeps back both the press and the
-release of the chord's last key. It forwards modifier keys as they go down
-and up. Two kinds of key need the server.
+The viewer shows each pane on a una `Surface` that takes keys raw. While
+the focused pane has keyboard focus, una gives it every press and release,
+Tab included. A chord with Ctrl, Alt or Super that runs one of the
+viewer's commands is the exception. una keeps back both its press and its
+release. The viewer forwards the rest. That includes modifier keys as they
+go down and up. A key whose press reached the server gets its release even
+when keyboard focus has moved to a una widget since. Two kinds of key need
+the server.
 
 - Super+C, Super+V and Super+X go as `chord`.
 - Enter goes as `key`. When the focused pane is restartable, the server
@@ -665,7 +669,8 @@ and up. Two kinds of key need the server.
 `keys(locked: u32, count: u32, then for each: keycode: u32)`
 : The window gained keyboard focus. `locked` holds the host's lock state.
   Bit 0 is Caps Lock and bit 1 is Num Lock. The keycodes are the keys held
-  down. The server presses them without repeating.
+  down, as una reports them in `Event::KeysHeld`. The server presses them
+  without repeating.
 
 `keys_released()`
 : The window lost keyboard focus. The server releases every key this viewer

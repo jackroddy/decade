@@ -1,4 +1,6 @@
-use una::{Button, Chord, Direction, Event, KeyEvent, Point, Ui};
+use std::collections::VecDeque;
+
+use una::{Button, Chord, Direction, Event, KeyEvent, Point, ScrollSource, Ui};
 
 use super::link::Link;
 use super::panes::Place;
@@ -8,9 +10,6 @@ use crate::wire::{self, BTN_LEFT, BTN_RIGHT, Scroll, ViewerMessage};
 const BTN_MIDDLE: u32 = 0x112;
 const BTN_SIDE: u32 = 0x113;
 const BTN_BACK: u32 = 0x116;
-
-/// The pixels of travel una counts as one wheel notch.
-const NOTCH: f64 = 15.0;
 
 /// What one of decade's chords does.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -219,7 +218,7 @@ pub fn declare(ui: &mut Ui) -> Vec<Action> {
         .collect()
 }
 
-/// The action whose default chord is `chord`.
+/// The action whose default chord is `chord`, for a key the script plays.
 fn action_for(chord: Chord) -> Option<Action> {
     COMMANDS
         .iter()
@@ -230,14 +229,19 @@ fn action_for(chord: Chord) -> Option<Action> {
 /// The routing of keys and the pointer to the panes' clients.
 #[derive(Default)]
 pub struct Input {
-    /// Whether keys go to the focused pane's client, as the last build left it.
+    /// Whether the script's keys go to the focused pane's client, as the
+    /// last build left it.
     pub to_client: bool,
 
-    /// The keys forwarded as pressed and not yet released.
+    /// The keys the server has as pressed by this viewer.
     forwarded: Vec<u32>,
 
-    /// The keys of chords decade took, held back until their release.
+    /// The keys of chords the script played, held back until their release.
     held_back: Vec<u32>,
+
+    /// The keys una gave the focused pane in this frame, in the order of
+    /// their events.
+    pane_keys: VecDeque<KeyEvent>,
 
     /// The pane the pointer is over, 0 for none.
     pub pointer: u32,
@@ -265,9 +269,53 @@ pub struct Context<'a> {
     /// is held or an overlay is open.
     pub una_takes_press: bool,
     pub side_buttons: bool,
+
+    /// The host's Caps Lock and Num Lock, as `keys` carries them.
+    pub locked: u32,
 }
 
 impl Input {
+    /// Takes the keys una gave the focused pane in this frame, for `route`
+    /// to forward as it meets their events.
+    pub fn give_pane_keys(&mut self, keys: Vec<KeyEvent>) {
+        self.pane_keys = keys.into();
+    }
+
+    /// Forwards a key una saw when una gave it to the focused pane, or when
+    /// it releases a key the server has as pressed.
+    fn host_key(&mut self, key: &KeyEvent, time: u32, link: &Link) {
+        if key.repeat {
+            return;
+        }
+        let given = (self.pane_keys.front())
+            .is_some_and(|given| given.code == key.code && given.pressed == key.pressed);
+        if given {
+            self.pane_keys.pop_front();
+            self.send_key(key.code, key.pressed, time, link);
+        } else if !key.pressed {
+            self.send_key(key.code, false, time, link);
+        }
+    }
+
+    /// Sends a press, or the release of a key the server has as pressed.
+    fn send_key(&mut self, code: u32, pressed: bool, time: u32, link: &Link) {
+        if pressed {
+            if !self.forwarded.contains(&code) {
+                self.forwarded.push(code);
+            }
+        } else {
+            let Some(at) = self.forwarded.iter().position(|&held| held == code) else {
+                return;
+            };
+            self.forwarded.remove(at);
+        }
+        link.send(ViewerMessage::Key {
+            time,
+            keycode: code,
+            pressed,
+        });
+    }
+
     /// Routes `event`. `injected` is set for an event una did not see,
     /// which a script plays.
     pub fn route(
@@ -278,10 +326,14 @@ impl Input {
         link: &Link,
     ) -> Routed {
         match event {
-            Event::Key(key) => Routed {
-                action: self.key(key, injected, context.time, link),
+            Event::Key(key) if injected => Routed {
+                action: self.script_key(key, context.time, link),
                 entered: None,
             },
+            Event::Key(key) => {
+                self.host_key(key, context.time, link);
+                Routed::default()
+            }
             &Event::PointerMoved { at } => Routed {
                 action: None,
                 entered: self.moved(at, context, link),
@@ -295,8 +347,8 @@ impl Input {
                 self.button(button, pressed, at, context, link);
                 Routed::default()
             }
-            &Event::Scroll { at, rows, columns } => {
-                self.scroll(at, rows, columns, context, link);
+            Event::Scroll { .. } => {
+                Input::scroll(event, context, link);
                 Routed::default()
             }
             Event::PointerLeft => {
@@ -305,10 +357,15 @@ impl Input {
                 }
                 Routed::default()
             }
-            Event::Focus(true) => {
+            Event::KeysHeld(keycodes) => {
+                for &code in keycodes {
+                    if !self.forwarded.contains(&code) {
+                        self.forwarded.push(code);
+                    }
+                }
                 link.send(ViewerMessage::Keys {
-                    locked: 0,
-                    keycodes: Vec::new(),
+                    locked: context.locked,
+                    keycodes: keycodes.clone(),
                 });
                 Routed::default()
             }
@@ -322,11 +379,7 @@ impl Input {
         }
     }
 
-    fn key(&mut self, key: &KeyEvent, injected: bool, time: u32, link: &Link) -> Option<Action> {
-        // the server makes its own repeats
-        if key.repeat {
-            return None;
-        }
+    fn script_key(&mut self, key: &KeyEvent, time: u32, link: &Link) -> Option<Action> {
         let code = key.code;
         if key.pressed {
             let chord = Chord {
@@ -335,24 +388,16 @@ impl Input {
             };
             if let Some(action) = action_for(chord) {
                 self.held_back.push(code);
-                return injected.then_some(action);
+                return Some(action);
             }
             if !self.to_client {
                 return None;
             }
-            self.forwarded.push(code);
         } else if let Some(at) = self.held_back.iter().position(|&held| held == code) {
             self.held_back.remove(at);
             return None;
-        } else {
-            let at = self.forwarded.iter().position(|&held| held == code)?;
-            self.forwarded.remove(at);
         }
-        link.send(ViewerMessage::Key {
-            time,
-            keycode: code,
-            pressed: key.pressed,
-        });
+        self.send_key(code, key.pressed, time, link);
         None
     }
 
@@ -466,28 +511,49 @@ impl Input {
         });
     }
 
-    // una gives scroll in notches only, so every scroll goes as a wheel
-    // with no stop and no direction
-    fn scroll(&mut self, at: (f64, f64), rows: f64, columns: f64, context: &Context, link: &Link) {
+    /// Sends a scroll over a pane, one `scroll` for each axis it moved or stopped on.
+    fn scroll(event: &Event, context: &Context, link: &Link) {
+        let &Event::Scroll {
+            at,
+            source,
+            steps,
+            distance,
+            stop,
+            inverted,
+            ..
+        } = event
+        else {
+            return;
+        };
         let Some((pane, _)) = Input::under(at, context.places) else {
             return;
         };
         let zoom = (context.places.iter())
             .find(|(id, _)| *id == pane)
             .map_or(1.0, |(_, place)| place.zoom);
-        for (axis, notches) in [(0, rows), (1, columns)] {
-            if notches == 0.0 {
+        let source = match source {
+            ScrollSource::Wheel => 0,
+            ScrollSource::Finger => 1,
+            ScrollSource::Continuous => 2,
+            ScrollSource::WheelTilt => 3,
+        };
+        let axes = [
+            (0, distance.1, steps.1, stop.1),
+            (1, distance.0, steps.0, stop.0),
+        ];
+        for (axis, distance, steps, stop) in axes {
+            if distance == 0.0 && steps == 0 && !stop {
                 continue;
             }
             link.send(ViewerMessage::Scroll(Scroll {
                 time: context.time,
                 pane,
-                source: 0,
+                source,
                 axis,
-                amount: notches * NOTCH / zoom,
-                steps: (notches * 120.0).round() as i32,
-                stop: false,
-                inverted: false,
+                amount: distance / zoom,
+                steps,
+                stop,
+                inverted,
             }));
         }
     }
@@ -525,6 +591,7 @@ mod tests {
             time: 5,
             una_takes_press: false,
             side_buttons: false,
+            locked: wire::CAPS_LOCK,
         }
     }
 
@@ -557,8 +624,19 @@ mod tests {
         }
     }
 
+    fn press(code: u32, pressed: bool) -> KeyEvent {
+        KeyEvent {
+            key: Key::Other,
+            code,
+            text: None,
+            mods: Mods::default(),
+            pressed,
+            repeat: false,
+        }
+    }
+
     #[test]
-    fn a_chord_decade_takes_is_held_back_press_and_release_and_other_keys_pass() {
+    fn a_chord_the_script_plays_is_held_back_press_and_release_and_other_keys_pass() {
         let (link, messages) = link();
         let mut input = Input {
             to_client: true,
@@ -572,26 +650,10 @@ mod tests {
         let t = Key::Char('t');
         input.route(
             &key(Key::Other, 125, Mods::default(), true),
-            false,
+            true,
             &context(&places),
             &link,
         );
-        let routed = input.route(
-            &key(t, 20, super_held, true),
-            false,
-            &context(&places),
-            &link,
-        );
-        assert_eq!(routed.action, None);
-        input.route(
-            &key(t, 20, super_held, false),
-            false,
-            &context(&places),
-            &link,
-        );
-        let sent = drain(&messages);
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("keycode: 125, pressed: true"));
         let routed = input.route(
             &key(t, 20, super_held, true),
             true,
@@ -600,45 +662,135 @@ mod tests {
         );
         assert_eq!(routed.action, Some(Action::NewTab));
         input.route(
+            &key(t, 20, super_held, false),
+            true,
+            &context(&places),
+            &link,
+        );
+        input.route(
             &key(t, 20, Mods::default(), true),
-            false,
-            &context(&places),
-            &link,
-        );
-        assert!(drain(&messages)[0].contains("keycode: 20, pressed: true"));
-    }
-
-    #[test]
-    fn keys_go_nowhere_while_una_has_focus_but_a_forwarded_press_still_gets_its_release() {
-        let (link, messages) = link();
-        let mut input = Input {
-            to_client: true,
-            ..Input::default()
-        };
-        let places = [];
-        let a = Key::Char('a');
-        input.route(
-            &key(a, 30, Mods::default(), true),
-            false,
-            &context(&places),
-            &link,
-        );
-        input.to_client = false;
-        input.route(
-            &key(Key::Char('b'), 48, Mods::default(), true),
-            false,
-            &context(&places),
-            &link,
-        );
-        input.route(
-            &key(a, 30, Mods::default(), false),
-            false,
+            true,
             &context(&places),
             &link,
         );
         let sent = drain(&messages);
         assert_eq!(sent.len(), 2);
+        assert!(sent[0].contains("keycode: 125, pressed: true"));
+        assert!(sent[1].contains("keycode: 20, pressed: true"));
+    }
+
+    /// Routes `events` as a frame in which una gave the focused pane `given`.
+    fn frame(input: &mut Input, given: &[KeyEvent], events: &[Event], link: &Link) {
+        input.give_pane_keys(given.to_vec());
+        for event in events {
+            input.route(event, false, &context(&[]), link);
+        }
+    }
+
+    #[test]
+    fn a_key_una_gave_no_pane_is_not_forwarded() {
+        let (link, messages) = link();
+        let mut input = Input {
+            to_client: true,
+            ..Input::default()
+        };
+        frame(&mut input, &[], &[Event::Key(press(30, true))], &link);
+        assert!(drain(&messages).is_empty());
+    }
+
+    #[test]
+    fn the_panes_keys_are_forwarded_and_a_release_una_gave_no_pane_still_follows_its_press() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let (down, up) = (press(30, true), press(30, false));
+        frame(&mut input, &[down], &[Event::Key(press(30, true))], &link);
+        frame(&mut input, &[], &[Event::Key(up)], &link);
+        frame(&mut input, &[], &[Event::Key(press(48, false))], &link);
+        let sent = drain(&messages);
+        assert_eq!(sent.len(), 2);
+        assert!(sent[0].contains("keycode: 30, pressed: true"));
         assert!(sent[1].contains("keycode: 30, pressed: false"));
+    }
+
+    #[test]
+    fn keys_go_in_the_order_of_their_events_around_a_focus_change() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let down = press(18, true);
+        let events = [
+            Event::Focus(true),
+            Event::KeysHeld(vec![42]),
+            Event::Key(down.clone()),
+            Event::Focus(false),
+        ];
+        frame(&mut input, &[down], &events, &link);
+        let sent = drain(&messages);
+        assert_eq!(sent.len(), 3);
+        assert_eq!(sent[0], "Keys { locked: 1, keycodes: [42] }");
+        assert!(sent[1].contains("keycode: 18, pressed: true"));
+        assert_eq!(sent[2], "KeysReleased");
+    }
+
+    #[test]
+    fn a_key_pressed_released_and_pressed_in_one_frame_stays_down() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let given = [press(30, true), press(30, false), press(30, true)];
+        let events: Vec<Event> = given.iter().cloned().map(Event::Key).collect();
+        frame(&mut input, &given, &events, &link);
+        let sent = drain(&messages);
+        assert_eq!(sent.len(), 3);
+        assert!(sent[2].contains("keycode: 30, pressed: true"));
+    }
+
+    #[test]
+    fn the_release_of_a_key_held_at_focus_follows_it() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let events = [Event::KeysHeld(vec![42]), Event::Key(press(42, false))];
+        frame(&mut input, &[], &events, &link);
+        let sent = drain(&messages);
+        assert!(sent[1].contains("keycode: 42, pressed: false"));
+    }
+
+    #[test]
+    fn a_scroll_goes_per_axis_with_its_source_steps_stop_and_direction_in_buffer_pixels() {
+        let (link, messages) = link();
+        let mut input = Input::default();
+        let mut zoomed = place(0, 100);
+        zoomed.zoom = 0.5;
+        let places = [(1, zoomed)];
+        let wheel = Event::Scroll {
+            at: (10.0, 10.0),
+            rows: 1.0,
+            columns: 0.0,
+            source: ScrollSource::Wheel,
+            steps: (0, 120),
+            distance: (0.0, 15.0),
+            stop: (false, false),
+            inverted: true,
+        };
+        let lifted = Event::Scroll {
+            at: (10.0, 10.0),
+            rows: 0.0,
+            columns: 0.0,
+            source: ScrollSource::Finger,
+            steps: (0, 0),
+            distance: (0.0, 0.0),
+            stop: (true, false),
+            inverted: false,
+        };
+        input.route(&wheel, false, &context(&places), &link);
+        input.route(&lifted, false, &context(&places), &link);
+        let sent = drain(&messages);
+        assert_eq!(sent.len(), 2);
+        let expected = [
+            "source: 0, axis: 0, amount: 30.0, steps: 120, stop: false, inverted: true",
+            "source: 1, axis: 1, amount: 0.0, steps: 0, stop: true, inverted: false",
+        ];
+        for (sent, expected) in sent.iter().zip(expected) {
+            assert!(sent.contains(expected), "{sent}");
+        }
     }
 
     #[test]

@@ -350,7 +350,9 @@ impl Viewer {
         for id in shown {
             let view = self.panes.entry(id).or_default();
             if view.surface.is_none() {
-                view.surface = Some(Surface::new());
+                let mut surface = Surface::new();
+                surface.set_raw_keys(true);
+                view.surface = Some(surface);
                 view.size = (0, 0);
             }
         }
@@ -358,15 +360,27 @@ impl Viewer {
     }
 
     /// Routes the window's events and the script's, and returns the actions of chords una did not see.
-    fn route(&mut self, ui: &Ui, injected: Vec<Event>) -> Vec<Action> {
+    fn route(&mut self, ui: &mut Ui, injected: Vec<Event>) -> Vec<Action> {
         let places: Vec<(u32, Place)> = (self.panes.iter())
             .filter_map(|(&id, view)| Some((id, view.place?)))
             .collect();
+        let time = ui.now_ms() as u32;
+        let focused = (self.mirror.as_ref())
+            .and_then(|mirror| {
+                places
+                    .iter()
+                    .find(|(id, _)| *id == mirror.tree.focused as u32)
+            })
+            .map(|(_, place)| place.id);
+        let given = focused.map_or_else(Vec::new, |id| ui.take_keys(id));
+        self.input.give_pane_keys(given);
+        let locks = ui.locks();
         let context = Context {
             places: &places,
-            time: ui.now_ms() as u32,
+            time,
             una_takes_press: ui.mods().ctrl || ui.overlay_open(),
             side_buttons: self.chrome.side_buttons,
+            locked: (locks.caps as u32 * wire::CAPS_LOCK) | (locks.num as u32 * wire::NUM_LOCK),
         };
         let events = (ui.events().iter().map(|event| (event, false)))
             .chain(injected.iter().map(|event| (event, true)));
@@ -506,10 +520,6 @@ impl Viewer {
             let (width, height) = shown.size;
             let zoom = panes::zoom(view.size, shown.size);
             surface.view(0.0, 0.0, width as f64 / zoom, height as f64 / zoom);
-
-            // the viewer reads keys raw from `Ui::events`, and taking
-            // them here keeps a plain key from running a una command
-            ui.take_keys(shown.signal.id);
             view.place = Some(Place {
                 rect: shown.signal.rect,
                 zoom,
