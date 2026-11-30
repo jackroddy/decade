@@ -1,0 +1,28 @@
+{
+  "id": "decade-b89b9d",
+  "title": "A command floats the focused pane in the centre of its tab",
+  "body": "decade's panes live in each tab's split. The server owns the split, in `decade/src/server/layout.rs`. It sends the split to the viewer in the `layout` message of `docs/viewer.md`. The viewer draws it with una's `Ui::panes`. Zoom shows one pane over the whole tab and hides the rest. Its command is `decade.zoom`, on Super+M. Super+arrows move the focused pane's edge in the split.\n\nJack set these rules on 2026-11-29.\n\n- The command `decade.float`, on Super+~, floats the focused pane in the centre of the current tab. Run on the floating pane, it puts the pane back in its slot.\n- One pane floats per tab. Floating a second puts the first back.\n- The floated pane's slot keeps its size and shows the pane's name. No other pane moves.\n- The floating pane starts at about 60% of the tab's width and height.\n- The floating pane stays on top when focus moves to a pane of the split.\n- On the floating pane, Super+Right and Super+Left make it wider and narrower. Super+Up and Super+Down make it taller and shorter. It stays centred.\n- The floating pane has a pane bar like any pane.\n- A float survives a restart of the server.\n\nJack also accepted these leans. Super+h, j, k and l move focus between the panes of the split and skip the floating pane. A click on the floating pane or its slot focuses it. Ctrl with a drag does not move the floating pane.\n\n## Proposal\n\n- The server's tree records each tab's floating pane and its size in cells.\n- The `layout` message carries the float. Version 2 of the viewer protocol is unreleased. The float therefore goes into version 2.\n- The save file records the float and moves to version 11. It still reads version 10.\n- The viewer declares `decade.float` and applies the resize rules to the floating pane.\n\nThis waits on UNAID in una's foam, which gives una's pane tree a floating pane. decade draws no pane itself.\n\n## Done when\n\nSuper+~ floats the focused pane and puts it back. The resize chords size the float. A restart keeps it.",
+  "type": "feature",
+  "status": "open",
+  "priority": 2,
+  "labels": [],
+  "parent": null,
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T01:11:08.651316426Z",
+  "updated_at": "2026-11-30T01:11:08.651316426Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "61142a0",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
