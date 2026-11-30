@@ -1,0 +1,30 @@
+{
+  "id": "decade-26453d",
+  "title": "A cargo test checks the frame timing decade gives pane clients",
+  "body": "Nothing in `cargo test` checks the timing decade gives the programs in its panes. The 60 Hz `wl_output` and the missing `wp_presentation` behind decade-29821d went unnoticed because only a person typing could feel them.\n\n## Proposal\n\nAn integration test in the `decade` crate runs the server against a fake viewer in the test, the way `decade-channel`'s socket test runs a fake decade end. The fake viewer sends `Ready` on a simulated 120 Hz vblank. A small Wayland client in a pane commits on each frame callback, draws in no time, and receives keys. The test asserts:\n\n- `wl_output` reports the refresh rate the fake viewer gave as the host's.\n- `wp_presentation` is offered, and its feedback carries that refresh period and a time for each frame.\n- Frame callbacks reach the client on the vblank grid.\n- A key reaches the client within a set margin.\n\n## Out of scope\n\nWhether a real program such as ghostty paces like it does natively. That needs a real compositor and is the reference host bench.",
+  "type": "task",
+  "status": "open",
+  "priority": 1,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-0d659a",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-11-30T21:57:56.758605118Z",
+  "updated_at": "2026-11-30T21:57:56.758605118Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "ab8b850",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
