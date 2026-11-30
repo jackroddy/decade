@@ -124,12 +124,10 @@ const COMMANDS: [(&str, &str, &str, Action); 28] = [
         Action::Resize(Direction::Right),
     ),
     ("decade.zoom", "Zoom the pane", "super+m", Action::Zoom),
-    // una matches a key by its unshifted symbol with Shift among the
-    // modifiers, so Super+~ is written as Super+Shift+`
     (
         "decade.float",
         "Float the pane in the centre of the tab",
-        "super+shift+`",
+        "super+`",
         Action::Float,
     ),
     (
@@ -650,15 +648,14 @@ mod tests {
     }
 
     #[test]
-    fn super_tilde_runs_the_float_command_as_una_reads_it_with_shift_held() {
+    fn super_with_the_backtick_key_runs_the_float_command() {
         let mut ui = Ui::new();
-        let tilde = Event::Key(KeyEvent {
+        let backtick = Event::Key(KeyEvent {
             key: Key::Char('`'),
             code: 41,
-            text: Some("~".to_string()),
+            text: Some("`".to_string()),
             mods: Mods {
                 logo: true,
-                shift: true,
                 ..Mods::default()
             },
             pressed: true,
@@ -666,9 +663,8 @@ mod tests {
         });
         let mut ran = Vec::new();
         super::super::frames::frame(&mut ui, 0, Vec::new(), |ui| ran = declare(ui));
-        super::super::frames::frame(&mut ui, 10, vec![tilde], |ui| ran = declare(ui));
+        super::super::frames::frame(&mut ui, 10, vec![backtick], |ui| ran = declare(ui));
         assert_eq!(ran, [Action::Float]);
-        assert_ne!(Chord::parse("super+~"), Chord::parse("super+shift+`"));
     }
 
     fn press(code: u32, pressed: bool) -> KeyEvent {
