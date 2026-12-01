@@ -1,0 +1,30 @@
+{
+  "id": "decade-988025",
+  "title": "The viewer drops modifier state that the host sends without key events",
+  "body": "The viewer forwards keys to the server as keycodes, in `ViewerMessage::Key`, and the keys held at focus in `ViewerMessage::Keys`. The server works out the modifier state from the keycodes it receives. una keeps the host's `wl_keyboard.modifiers` in `Ui::mods`, but no message carries that state to the server. Only Caps Lock and Num Lock cross, in the `locked` field.\n\nHyprland's `send_key_state` sends a shortcut as modifier state and a single key, with no key event for the modifier. Omarchy's universal copy, paste and cut use it. On Super+C, Omarchy sends the focused window a modifier state of Ctrl, then C, then the modifiers cleared. On 2026-11-30 the viewer's own `WAYLAND_DEBUG=client` log showed that sequence with no Ctrl key event. Under una the press also carries Ctrl in `Ui::mods`. Ctrl is decade's pane modifier, so una keeps the press and the pane gets nothing. No program in a pane sees a shortcut that the host sends this way.\n\nThe viewer on `dev` dropped the same state. Super+C worked there by accident: the server saw the physically held Super with a bare C and ran decade's own copy chord, `decade.copy`.\n\nJack's Hyprland config now lets decade take Super+C, V and X while its window has focus and is alone on its workspace. decade's own `decade.copy`, `decade.paste` and `decade.cut` then run. That covers Omarchy's clipboard binds in that case only.\n\nThis is one of the host facts in decade-9e69f1, and the fix belongs with that decision.",
+  "type": "bug",
+  "status": "open",
+  "priority": 2,
+  "labels": [
+    "decade"
+  ],
+  "parent": "decade-ecc356",
+  "blocked_by": [],
+  "related": [],
+  "assignee": null,
+  "lease_expires": null,
+  "defer_until": null,
+  "created_at": "2026-12-01T04:33:48.293348953Z",
+  "updated_at": "2026-12-01T04:33:48.293348953Z",
+  "closed_at": null,
+  "close_reason": null,
+  "resolution": null,
+  "notes": [],
+  "stamps": {
+    "created": {
+      "commit": "5c55720",
+      "branch": "una"
+    },
+    "closed": null
+  }
+}
