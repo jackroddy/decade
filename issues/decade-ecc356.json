@@ -16,7 +16,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T20:50:28.274379584Z",
-  "updated_at": "2026-11-30T20:51:58.281476804Z",
+  "updated_at": "2026-12-01T06:15:45.220647401Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -37,6 +37,14 @@
       "text": "Pacing for each pane landed in 4715355, on una's `Surface::on_frame` from una-5f63ad. The interim rule in `docs/viewer.md` is gone. The viewer used to send `ready` for every shown pane on each build. It now asks `Surface::on_frame` when it first shows a pane and again with each `frame` of the pane, and the callback sends `ready` for that pane. A pane the host draws no frame for gets no `ready`, so the server renders nothing for a hidden window. The wire did not change.\n\nThe same session landed c497ca2 for decade-ddd37f and f90f296 for decade-7b4734. Both are closed. In the status note's list of what is blocked on una, the lines for una-eac30d and una-917149 no longer hold. Only una-e904e7, for input methods, is left from that group.",
       "commit": "4715355",
       "branch": "una"
+    },
+    {
+      "id": "341237d3",
+      "at": "2026-12-01T06:15:45.220646611Z",
+      "author": "Jack Roddy/581d287b",
+      "text": "The branch una fast-forwarded into dev at d087b0a on 2026-11-30, and decade 0.3.0 shipped it (d835259, tag decade-v0.3.0), built against una 0.3.0. The local and remote una branches are deleted. Two children stay open: decade-2670bf, whose stopgap is ab8b850, and decade-988025, which waits on the decision in decade-9e69f1.",
+      "commit": "d835259",
+      "branch": "dev"
     }
   ],
   "stamps": {
