@@ -22,7 +22,7 @@ calloop = { version = "0.14", features = ["signals"] }
 rmcp = { version = "3", default-features = false, features = ["server", "transport-streamable-http-server"] }
 smithay = { version = "0.7", default-features = false, features = ["backend_egl", "backend_gbm", "desktop", "renderer_gl", "wayland_frontend"] }
 tokio = { version = "1.54.1", features = ["rt", "net", "sync"] }
-una = { path = "../../una", version = "0.2.0" }
+una = { path = "../../una", version = "0.3.0" }
 
 [dev-dependencies]
 rmcp = { version = "3", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
