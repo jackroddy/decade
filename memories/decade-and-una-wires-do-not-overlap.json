@@ -1,10 +1,10 @@
 {
   "slug": "decade-and-una-wires-do-not-overlap",
-  "text": "decade's channel (`decade-channel`) runs between the programs in one workspace and carries agents' messages and actions. decade's viewer socket (`docs/viewer.md`) runs between server and viewer. On branch `una` it is at version 2 and carries pane buffers and chrome state down, and commands and client input up. The box protocol in una-7b99f4 in una's foam is unscheduled. No box travels on either decade wire. Jack settled this on 2026-11-28.",
+  "text": "decade's channel (`decade-channel`) runs between the programs in one workspace and carries agents' messages and actions. decade's viewer socket (`docs/viewer.md`) runs between server and viewer. Since decade 0.3.0 it is at version 2 and carries pane buffers and chrome state down, and commands and client input up. The box protocol in una-7b99f4 in una's foam is unscheduled. No box travels on either decade wire. Jack settled this on 2026-11-28.",
   "created_at": "2026-11-28T20:53:07.823606216Z",
-  "updated_at": "2026-11-30T03:01:16.051808888Z",
+  "updated_at": "2026-12-01T06:15:38.454485298Z",
   "stamp": {
-    "commit": "f8b9ede",
-    "branch": "una"
+    "commit": "d835259",
+    "branch": "dev"
   }
 }
