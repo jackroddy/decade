@@ -1,16 +1,16 @@
 # decade
 
-A cargo workspace of three crates, each in a directory of its own name.
+A cargo workspace of two crates, each in a directory of its own name.
 `decade` is a Wayland compositor nested in a window whose panes are other
-programs. `decade-channel` is the client side of its socket as a library, for
-programs that run in those panes and speak the protocol in
-`docs/protocol.md`. `decade-ui` is the UI kit that decade's chrome is drawn
-with. `docs/` and `scripts/` sit at the workspace root. The pane programs
-themselves live in the decade-apps repository.
+programs. Its viewer draws all of decade's chrome with una's widgets.
+`decade-channel` is the client side of its socket as a library, for programs
+that run in those panes and speak the protocol in `docs/protocol.md`. `docs/`
+and `scripts/` sit at the workspace root. The pane programs themselves live in
+the decade-apps repository.
 
 Every foam issue carries the label of each crate it changes. The labels are
-`decade`, `decade-channel` and `decade-ui`. A milestone that spans several
-crates carries each of their labels.
+`decade` and `decade-channel`. A milestone that spans both crates carries both
+labels.
 
 Design rationale that the code does not state lives in foam's memories, and
 pending work lives in foam's issues. `foam prime` prints both at session start.
@@ -77,17 +77,9 @@ drag therefore never reaches decade.
 texture at that size, on whole pixels. Text is never scaled. Anything drawn
 scaled, such as the drag ghost, leaves its text out.
 
-**UI toolkit.** `decade-ui` is decade's UI kit, for programs that look and
-behave like decade. It holds the cell grid, the scene and its shapes, colours,
-text rasterization, panes and the overlay widgets. Panes cover the split tree,
-tabs, pane bars, and the input that resizes, moves and focuses them. A pane's
-content is an id that the kit lays out and leaves a `Shape::Content` for. The
-program draws what each id shows. Widgets and panes return actions of the
-program's own type. The kit imports nothing from smithay and nothing from
-decade. Wayland clients and texture upload stay in decade. decade's own
-widgets, such as the sidebar and the palette, live in `decade/src/chrome/`,
-which names neither smithay nor `crate::server`, so a viewer on another
-machine can draw them.
+**UI toolkit.** decade's UI kit is una, in its own repository beside this one.
+The viewer builds all of decade's chrome from una's widgets and keeps no
+drawing code of its own. The server draws nothing but each pane's client.
 
 **Formats.** A change to an on-disk layout bumps that format's version byte.
 The reader keeps an arm for the old layout by default. A breaking release may
@@ -96,10 +88,11 @@ drop that arm, listed under `### Removed`.
 **Running decade.** Claude never starts decade expecting Jack to test it.
 When Jack has to look at something or press keys, Claude builds decade, asks
 him to run it, and waits for his report. For its own checks, Claude may run
-decade on `headless-dev`. To look at the UI, Claude runs `decade script` against a
-server with its own `XDG_RUNTIME_DIR` and `XDG_STATE_HOME`. The command
-sends scripted input and saves the frames it gets back as PNG files, with
-no window and no seat focus. `decade-dev` runs the debug build and `decade` the release build.
+decade on `headless-dev`. To look at the UI, Claude runs the viewer there with
+`decade --class decade-dev --script FILE`, against a server with its own
+`XDG_RUNTIME_DIR` and `XDG_STATE_HOME`. The script plays keys, typing and
+pointer input into the viewer without seat focus, and its `shot` step saves
+the viewer's window as a PNG file. `decade-dev` runs the debug build and `decade` the release build.
 Both are links to `scripts/launch`, which rebuilds first. Claude never asks
 Jack for a screenshot. When Claude needs to know how something looks, Claude
 asks him to describe it.
@@ -114,8 +107,8 @@ creates the output if needed, and passes `--class decade-dev`.
 ## checks
 
 ```console
-$ cargo fmt --all
-$ cargo fmt --all --check
+$ cargo fmt -p decade -p decade-channel
+$ cargo fmt -p decade -p decade-channel --check
 $ cargo clippy --workspace --all-targets --all-features
 $ cargo test --workspace --all-features
 ```
