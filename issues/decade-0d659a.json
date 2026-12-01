@@ -15,7 +15,7 @@
   "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-30T21:02:45.841936513Z",
-  "updated_at": "2026-11-30T22:33:17.807519472Z",
+  "updated_at": "2026-12-01T06:15:45.234456527Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -35,6 +35,14 @@
       "text": "Landed on branch una: decade 5c55720 sends `wl_surface.enter` to each window and popup in a pane and runs decade's output at the host's refresh rate, which the viewer reads from una's `Ui::refresh_millihertz` (una cfe06cb on una's dev) and sends in a new `refresh` message. That closed decade-29821d. ghostty in a pane on a 120 Hz host now matches ghostty outside decade on the reference host, and Jack found typing better on his monitor.\n\nStill open:\n\n- decade-0997bf: on a 60 Hz host a held key in a pane draws at half ghostty's native rate, because of the viewer's `Ready` pacing.\n- decade-9e69f1: the decision on one mechanism that passes the host's facts and frame timing to pane clients.\n- decade-26453d: Tier 1, the cargo test of the frame timing decade gives pane clients.\n- decade-6b31dc: Tier 2, the bench against a reference host. The spike passed Jack's gate, and its source is not in the repository yet.",
       "commit": "5c55720",
       "branch": "una"
+    },
+    {
+      "id": "3c2ebe00",
+      "at": "2026-12-01T06:15:45.234455797Z",
+      "author": "Jack Roddy/581d287b",
+      "text": "decade 0.3.0 (tag decade-v0.3.0) and una 0.3.0 shipped the stopgap from 5c55720 and una's cfe06cb on 2026-11-30. On a 120 Hz monitor ghostty in a pane now paces like ghostty outside decade. Still open: decade-0997bf for a 60 Hz host, the decision decade-9e69f1, and the test tiers decade-26453d and decade-6b31dc.",
+      "commit": "d835259",
+      "branch": "dev"
     }
   ],
   "stamps": {
