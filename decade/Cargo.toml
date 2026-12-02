@@ -18,8 +18,8 @@ toml = "0.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
-calloop = { version = "0.14", features = ["signals"] }
 rmcp = { version = "3", default-features = false, features = ["server", "transport-streamable-http-server"] }
+signal-hook = { version = "0.3", default-features = false }
 smithay = { version = "0.7", default-features = false, features = ["backend_egl", "backend_gbm", "desktop", "renderer_gl", "wayland_frontend"] }
 tokio = { version = "1.54.1", features = ["rt", "net", "sync"] }
 una = { path = "../../una", version = "0.3.0" }

@@ -10,6 +10,14 @@ command line and what the tool writes.
 
 ## [Unreleased]
 
+### Changed
+
+- Programs decade starts no longer inherit SIGINT and SIGTERM blocked,
+  as they did since 0.2.0. Ctrl-C in a pane's terminal stops the
+  program in the foreground, and `kill` stops a program decade started.
+  The server catches SIGINT and SIGTERM with a signal handler and
+  watches each child's exit through a pidfd, so it blocks no signal.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

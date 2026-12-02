@@ -1,10 +1,12 @@
 use std::ffi::OsString;
 use std::fs::File;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 
 use decade_channel::Restore;
+use rustix::event::epoll;
+use rustix::process::{Pid, PidfdFlags};
 
 use crate::server::workspace::{Workspace, app_id_prefix};
 
@@ -23,8 +25,21 @@ pub struct Children {
     /// The MCP server's address, without the workspace it serves.
     mcp: Option<String>,
 
-    /// Each running child, with the id of the workspace it was started for.
-    running: Vec<(u32, Child)>,
+    running: Vec<Running>,
+
+    /// An epoll instance over each running child's pidfd, readable once one
+    /// of them has exited.
+    exits: OwnedFd,
+}
+
+struct Running {
+    /// The id of the workspace the child was started for.
+    workspace: u32,
+    child: Child,
+
+    // a pidfd in place of SIGCHLD, since catching SIGCHLD through a
+    // signalfd blocks it, and a child inherits the blocked mask
+    _pidfd: OwnedFd,
 }
 
 impl Children {
@@ -34,7 +49,13 @@ impl Children {
             runtime,
             mcp,
             running: Vec::new(),
+            exits: epoll::create(epoll::CreateFlags::CLOEXEC).unwrap(),
         }
+    }
+
+    /// An fd that is readable while a child has exited and not been reaped.
+    pub fn exits(&self) -> BorrowedFd<'_> {
+        self.exits.as_fd()
     }
 
     /// The path of the socket a workspace's channel clients connect to.
@@ -142,30 +163,50 @@ impl Children {
                 workspace.name
             ));
         }
-        let child = command
+        let mut child = command
             .spawn()
             .map_err(|error| format!("could not start {program}: {error}"))?;
-        self.running.push((workspace.id, child));
-        Ok(&mut self.running.last_mut().unwrap().1)
+        let watched = rustix::process::pidfd_open(Pid::from_child(&child), PidfdFlags::empty())
+            .and_then(|pidfd| {
+                let data = epoll::EventData::new_u64(0);
+                epoll::add(&self.exits, &pidfd, data, epoll::EventFlags::IN)?;
+                Ok(pidfd)
+            });
+        let pidfd = match watched {
+            Ok(pidfd) => pidfd,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("could not watch {program} for its exit: {error}"));
+            }
+        };
+        self.running.push(Running {
+            workspace: workspace.id,
+            child,
+            _pidfd: pidfd,
+        });
+        Ok(&mut self.running.last_mut().unwrap().child)
     }
 
     /// Whether the child with this pid has not exited.
     pub fn running(&mut self, pid: u32) -> bool {
         self.running
             .iter_mut()
-            .find(|(_, child)| child.id() == pid)
-            .is_some_and(|(_, child)| matches!(child.try_wait(), Ok(None)))
+            .find(|running| running.child.id() == pid)
+            .is_some_and(|running| matches!(running.child.try_wait(), Ok(None)))
     }
 
     /// Wait on every child that has exited, so none is left a zombie, and
     /// return the pid and exit status of each.
     pub fn reap(&mut self) -> Vec<(u32, ExitStatus)> {
         let mut exited = Vec::new();
+
+        // dropping a child's pidfd takes it out of `exits`
         self.running
-            .retain_mut(|(_, child)| match child.try_wait() {
+            .retain_mut(|running| match running.child.try_wait() {
                 Ok(None) => true,
                 Ok(Some(status)) => {
-                    exited.push((child.id(), status));
+                    exited.push((running.child.id(), status));
                     false
                 }
                 Err(_) => false,
@@ -174,15 +215,15 @@ impl Children {
     }
 
     pub fn kill_all(&mut self) {
-        for (_, child) in &mut self.running {
-            let _ = child.kill();
+        for running in &mut self.running {
+            let _ = running.child.kill();
         }
     }
 
     /// Kill every child started for the workspace with the id `workspace`.
     pub fn kill_workspace(&mut self, workspace: u32) {
-        for (_, child) in (self.running.iter_mut()).filter(|(started, _)| *started == workspace) {
-            let _ = child.kill();
+        for running in (self.running.iter_mut()).filter(|running| running.workspace == workspace) {
+            let _ = running.child.kill();
         }
     }
 }
@@ -228,6 +269,7 @@ fn shell_quoted(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustix::event::{PollFd, PollFlags};
 
     fn env(command: &Command, name: &str) -> Option<String> {
         command
@@ -280,6 +322,21 @@ mod tests {
     }
 
     #[test]
+    fn the_exits_fd_becomes_readable_once_a_child_exits_and_quiet_once_it_is_reaped() {
+        let mut children = Children::new("wayland-9".into(), "/tmp".into(), None);
+        let pid = children.spawn(&workspace(0), Command::new("true")).unwrap();
+        let ready = |children: &Children, timeout| {
+            let mut fds = [PollFd::new(&children.exits, PollFlags::IN)];
+            rustix::event::poll(&mut fds, timeout).unwrap()
+        };
+        assert_eq!(ready(&children, 5000), 1);
+        let exited = children.reap();
+        assert_eq!(exited.len(), 1);
+        assert_eq!(exited[0].0, pid);
+        assert_eq!(ready(&children, 0), 0);
+    }
+
+    #[test]
     fn a_reaped_child_that_exited_leaves_no_zombie_and_gives_its_status() {
         let mut children = Children::new("wayland-9".into(), "/tmp".into(), None);
         let pid = children
@@ -299,7 +356,7 @@ mod tests {
         assert!(!Path::new(&format!("/proc/{pid}")).exists());
         assert_eq!(exited.len(), 1);
         assert_eq!((exited[0].0, exited[0].1.code()), (pid, Some(1)));
-        assert_eq!(children.running[0].1.id(), sleeper);
+        assert_eq!(children.running[0].child.id(), sleeper);
         children.kill_all();
     }
 

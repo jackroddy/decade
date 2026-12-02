@@ -16,11 +16,13 @@ mod viewers;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use signal_hook::consts::{SIGINT, SIGTERM};
+use signal_hook::low_level::pipe;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
@@ -34,7 +36,6 @@ use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::calloop::channel::{self as calloop_channel, Event as ChannelEvent};
 use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::signals::{Signal, Signals};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{
     EventLoop, Interest, LoopHandle, Mode as CalloopMode, PostAction, RegistrationToken,
@@ -308,6 +309,18 @@ pub fn run() {
         scale,
         start: Instant::now(),
     };
+    let exits = state.children.exits().try_clone_to_owned().unwrap();
+    handle
+        .insert_source(
+            Generic::new(exits, Interest::READ, CalloopMode::Level),
+            |_, _, state| {
+                for (pid, status) in state.children.reap() {
+                    state.child_exited(pid, status);
+                }
+                Ok(PostAction::Continue)
+            },
+        )
+        .unwrap();
     state.restore();
 
     let every = Timer::from_duration(SAVE_EVERY);
@@ -448,18 +461,22 @@ fn insert_sources(
             },
         )
         .unwrap();
+
+    // a handler and a socket pair, not a signalfd, since a signalfd needs
+    // the signals blocked and every program the server starts would
+    // inherit them blocked
+    let (stop, stop_signal) = UnixStream::pair().unwrap();
+    for signal in [SIGTERM, SIGINT] {
+        pipe::register(signal, stop_signal.try_clone().unwrap()).unwrap();
+    }
     handle
         .insert_source(
-            Signals::new(&[Signal::SIGTERM, Signal::SIGINT]).unwrap(),
-            |_, _, state| state.stopping = true,
+            Generic::new(stop, Interest::READ, CalloopMode::Level),
+            |_, _, state| {
+                state.stopping = true;
+                Ok(PostAction::Continue)
+            },
         )
-        .unwrap();
-    handle
-        .insert_source(Signals::new(&[Signal::SIGCHLD]).unwrap(), |_, _, state| {
-            for (pid, status) in state.children.reap() {
-                state.child_exited(pid, status);
-            }
-        })
         .unwrap();
 
     let _ = std::fs::remove_file(viewer_path);
