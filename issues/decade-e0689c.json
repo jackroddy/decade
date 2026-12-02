@@ -13,7 +13,7 @@
   "lease_expires": "2026-12-02T06:48:14.229551663Z",
   "defer_until": null,
   "created_at": "2026-11-28T01:33:03.578801039Z",
-  "updated_at": "2026-12-02T06:37:38.366724402Z",
+  "updated_at": "2026-12-02T07:11:45.938189417Z",
   "closed_at": null,
   "close_reason": null,
   "resolution": null,
@@ -22,9 +22,10 @@
       "id": "b3e21a28",
       "at": "2026-12-02T06:37:38.366723702Z",
       "author": "Jack Roddy/b57eff6d",
-      "text": "The proposal is implemented in the working tree on `dev`, not yet committed. A test server started with an empty mask had `SigBlk` 0 on every thread. It exited on SIGINT and removed its sockets. The test `the_exits_fd_becomes_readable_once_a_child_exits_and_quiet_once_it_is_reaped` in `server/children.rs` covers the pidfd path. Programs already running under an old server keep the blocked mask until that server restarts.",
+      "text": "The proposal landed in commit `3ab4a06` on `dev`. A test server started with an empty mask had `SigBlk` 0 on every thread. It exited on SIGINT and removed its sockets. The test `the_exits_fd_becomes_readable_once_a_child_exits_and_quiet_once_it_is_reaped` in `server/children.rs` covers the pidfd path. Programs already running under an old server keep the blocked mask until that server restarts.",
       "commit": "d835259",
-      "branch": "dev"
+      "branch": "dev",
+      "edited_at": "2026-12-02T07:11:45.938189107Z"
     }
   ],
   "stamps": {
