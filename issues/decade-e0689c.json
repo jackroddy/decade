@@ -3,20 +3,20 @@
   "title": "Ctrl-C and kill do nothing to programs decade starts",
   "body": "`run` in `server/compositor.rs` caught SIGTERM, SIGINT and SIGCHLD through calloop `Signals` sources. calloop reads signals through a signalfd, and a signalfd needs its signals blocked in the signal mask. A child inherits the mask across fork and exec. Every program decade started ran with SIGINT and SIGTERM blocked, and so did every program started from one of them. Ctrl-C did nothing in any pane's terminal, and `kill` left those programs running. The bug came in with commit `ec6041f` and shipped in decade 0.2.0 and 0.3.0.\n\nMeasured on 2026-12-01 in `/proc/<pid>/status` against decade 0.3.0:\n\n| process | `SigBlk` | blocked |\n|---|---|---|\n| `decade server` | `0x14002` | SIGINT, SIGTERM, SIGCHLD |\n| each pane's `ghostty` | `0x14002` | SIGINT, SIGTERM, SIGCHLD |\n| `bash` in each pane | `0x14002` or `0x4002` | SIGINT, SIGTERM, and SIGCHLD in most |\n\n## Proposal\n\nThe server blocks no signal.\n\n- `signal_hook::low_level::pipe::register` sends SIGTERM and SIGINT to a socket pair. The server stops when the read end becomes readable. The kernel resets a caught signal to its default action on exec, so a child starts with nothing caught and nothing blocked.\n- `Children::start` opens a pidfd for each child and adds it to an epoll instance that `Children::exits` returns. A calloop source on that fd calls `Children::reap`. The server no longer handles SIGCHLD.\n\n## Rejected\n\n- Keeping the signalfd and emptying the child's mask in a `pre_exec` hook. Every spawn would need the hook, and `ffmpeg` and `notify-send` are spawned outside `Children`.",
   "type": "bug",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 1,
   "labels": [],
   "parent": null,
   "blocked_by": [],
   "related": [],
   "assignee": "Jack Roddy/b57eff6d",
-  "lease_expires": "2026-12-02T06:48:14.229551663Z",
+  "lease_expires": null,
   "defer_until": null,
   "created_at": "2026-11-28T01:33:03.578801039Z",
-  "updated_at": "2026-12-02T07:11:45.938189417Z",
-  "closed_at": null,
-  "close_reason": null,
-  "resolution": null,
+  "updated_at": "2026-12-02T07:11:45.951504789Z",
+  "closed_at": "2026-12-02T07:11:45.951504789Z",
+  "close_reason": "Fixed in commit 3ab4a06 on dev. The note records how it was checked.",
+  "resolution": "done",
   "notes": [
     {
       "id": "b3e21a28",
@@ -33,6 +33,9 @@
       "commit": "4605830",
       "branch": "dev"
     },
-    "closed": null
+    "closed": {
+      "commit": "3ab4a06",
+      "branch": "dev"
+    }
   }
 }
